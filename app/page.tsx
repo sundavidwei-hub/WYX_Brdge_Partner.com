@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 const products = [
   { code: "EDC", name: "Electronic Data Capture", line: "Clean data, controlled change, faster review.", items: ["Study build & edit checks", "Query and review workflow", "Role-based oversight"] },
   { code: "eTMF", name: "Trial Master File", line: "Inspection-ready documentation from day one.", items: ["Artifact plans & filing", "Completeness oversight", "Quality review & traceability"] },
@@ -15,30 +19,31 @@ const journey = [
 ];
 
 export default function Home() {
+  const [zh, setZh] = useState(false);
   return (
     <main>
       <header className="nav-wrap">
         <a className="brand" href="#top" aria-label="WYX home">
           <span className="brand-mark">W</span>
-          <span><strong>WYX</strong><small>Bridge Partners</small></span>
+          <span><strong>{zh ? "悟优欣" : "WYX"}</strong><small>Bridge Partners</small></span>
         </a>
         <nav aria-label="Primary navigation">
           <a href="#platform">Platform</a><a href="#services">Services</a><a href="#experience">Experience</a><a href="#team">Team</a>
         </nav>
-        <a className="nav-cta" href="/platform">Open platform</a>
+        <button className="nav-cta" onClick={() => setZh(!zh)}>{zh ? "EN" : "中文"}</button>
       </header>
 
       <section className="hero" id="top">
         <div className="hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">Clinical intelligence, connected</p>
-            <h1>One platform.<br/><em>One source of truth.</em></h1>
-            <p className="lede">WYX unifies EDC, eTMF, IWRS, PV, and CTMS with clinical strategy and execution expertise—turning complex trial activity into evidence that regulators, sponsors, and investors can trust.</p>
-            <div className="hero-actions"><a className="button primary" href="/platform">Launch unified workspace</a><a className="button text" href="#contact">Discuss your trial <span>→</span></a></div>
+            <p className="eyebrow">{zh ? "悟优欣桥梁伙伴" : "WYX Bridge Partners"}</p>
+            <h1>{zh ? "从卓越科学" : "From great science"}<br/><em>{zh ? "到市场价值" : "to market value"}</em></h1>
+            <p className="lede">{zh ? "悟优欣整合临床开发战略、全球法规专长、运营执行和投资洞察，并通过一体化平台连接 EDC、eTMF、IWRS、PV 和 CTMS。" : "WYX integrates clinical development strategy, global regulatory expertise, operational execution, and investor insight, supported by one connected platform for EDC, eTMF, IWRS, PV, and CTMS."}</p>
+            <div className="hero-actions"><a className="button primary" href="/platform">{zh ? "悟优欣一体化平台" : "WYX One Platform"}</a></div>
           </div>
           <div className="platform-orbit" aria-label="Five connected clinical systems">
             <div className="orbit-ring ring-one"></div><div className="orbit-ring ring-two"></div>
-            <div className="orbit-core"><span>WYX</span><small>Unified clinical<br/>data layer</small></div>
+            <div className="orbit-core"><span>{zh ? "悟优欣" : "WYX"}</span><small>Unified clinical<br/>data layer</small></div>
             <span className="orbit-node n1">EDC</span><span className="orbit-node n2">eTMF</span><span className="orbit-node n3">IWRS</span><span className="orbit-node n4">PV</span><span className="orbit-node n5">CTMS</span>
           </div>
         </div>
@@ -86,7 +91,7 @@ export default function Home() {
         <div className="contact-card"><p>Tell us where your asset is today. We’ll help frame the clinical, operational, and technology path to its next value inflection point.</p><a className="button inverse" href="mailto:contact@wyxbridge.com?subject=WYX%20clinical%20platform%20discussion">Start a conversation <span>↗</span></a><small>Boston · San Francisco · Shanghai · Guangzhou</small></div>
       </section>
 
-      <footer><a className="brand footer-brand" href="#top"><span className="brand-mark">W</span><span><strong>WYX</strong><small>Bridge Partners</small></span></a><p>Clinical development. Connected.</p><p>© 2026 WYX Bridge Partners</p></footer>
+      <footer><a className="brand footer-brand" href="#top"><span className="brand-mark">W</span><span><strong>{zh ? "悟优欣" : "WYX"}</strong><small>Bridge Partners</small></span></a><p>Clinical development. Connected.</p><p>© 2026 {zh ? "悟优欣" : "WYX"} Bridge Partners</p></footer>
     </main>
   );
 }
