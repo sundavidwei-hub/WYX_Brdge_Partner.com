@@ -1,0 +1,66 @@
+export type EdcVisitGroup = {
+  name: "Screen" | "Treatment Visits" | "Follow-up Visits";
+  forms: string[];
+};
+
+export type EdcSubject = {
+  id: string;
+  status: "Screening" | "Eligible" | "On Treatment" | "Follow-up";
+  visits: EdcVisitGroup[];
+};
+
+export type EdcSite = {
+  code: string;
+  name: string;
+  subjects: EdcSubject[];
+};
+
+const standardVisits: EdcVisitGroup[] = [
+  {
+    name: "Screen",
+    forms: ["Demographics", "Inclusion / Exclusion", "Medical Monitor Eligibility"],
+  },
+  {
+    name: "Treatment Visits",
+    forms: ["Cycle 1 Day 1", "Cycle 2 Day 1", "Cycle 3 Day 1"],
+  },
+  {
+    name: "Follow-up Visits",
+    forms: ["30-Day Safety Follow-up", "Survival Follow-up"],
+  },
+];
+
+const subject = (id: string, status: EdcSubject["status"]): EdcSubject => ({
+  id,
+  status,
+  visits: standardVisits,
+});
+
+export const edcSites: EdcSite[] = [
+  {
+    code: "Site 101",
+    name: "Shanghai Central Hospital",
+    subjects: [
+      subject("EAL-101-001", "On Treatment"),
+      subject("EAL-101-002", "Eligible"),
+      subject("EAL-101-003", "Screening"),
+    ],
+  },
+  {
+    code: "Site 102",
+    name: "Beijing Oncology Center",
+    subjects: [
+      subject("EAL-102-001", "Follow-up"),
+      subject("EAL-102-002", "On Treatment"),
+    ],
+  },
+  {
+    code: "Site 201",
+    name: "US Clinical Research Center",
+    subjects: [
+      subject("EAL-201-001", "On Treatment"),
+      subject("EAL-201-002", "Screening"),
+      subject("EAL-201-003", "Eligible"),
+    ],
+  },
+];
