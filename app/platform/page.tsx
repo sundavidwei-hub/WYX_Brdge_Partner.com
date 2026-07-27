@@ -39,7 +39,7 @@ const loginAccounts = [
   ["pv","PV Specialist"],
 ];
 
-const companyWebsiteUrl = "https://sundavidwei-hub.github.io/WYX_Brdge_Partner.com/";
+const companyWebsiteUrl = "/wyx-company.html";
 
 export default function Platform(){
   const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("admin"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [sopOpen,setSopOpen]=useState(true); const [sopSection,setSopSection]=useState(""); const [selectedSop,setSelectedSop]=useState<{section:string;file:string}|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<{site:string;subject:string;visit:string;form:string}|null>(null); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active];
