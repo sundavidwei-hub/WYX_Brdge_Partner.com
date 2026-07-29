@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import "./platform.css";
 import { sopLabel, sopSections } from "./sop-library";
 import { edcSites } from "./edc-navigation";
+import { wyxTemplateFields } from "./edc-template";
 
 const modules = [
   { id:"ctms", label:"CTMS", short:"CTM", color:"#45b987" },
@@ -24,11 +25,30 @@ const data: Record<string, {title:string; subtitle:string; metrics:string[][]; t
   ctms:{title:"Clinical Trial Management",subtitle:"Sites, milestones, vendors, and operational risk",metrics:[["48","Sites planned"],["42","Sites active"],["7","Milestones due"],["3","High risks"]],tasks:[["Site","Site 104 activation delayed","High"],["Vendor","Central lab KPI below target","Review"],["Visit","Monitoring visit · Site 205","Friday"]]},
 };
 
-const edcFieldsFor = (visit: string) => visit==="Screen"
+const templateVisitNames = new Set([
+  "Screening",
+  "Treatment Cycles",
+  "End of Treatment",
+  "Safety Follow-up",
+  "Survival Follow-up",
+  "Unscheduled Visit",
+  "Post-Treatment Subsequent Therapies",
+  "Study End",
+]);
+
+const edcFieldsFor = (visit: string, form = "") => {
+  if (/^\d{3} · /.test(form)) {
+    return wyxTemplateFields(form.replace(/^\d{3} · /, ""));
+  }
+  if (templateVisitNames.has(visit)) {
+    return wyxTemplateFields(visit);
+  }
+  return visit==="Screen"
   ? ["Visit Date","Demographics Complete","Inclusion Criteria Complete","Exclusion Criteria Complete","Medical Monitor Eligibility","Screening Status"]
   : visit==="Treatment Visits"
     ? ["Visit Date","Treatment Administered","Dose and Cycle","Laboratory Review","Adverse Event Review","Ongoing Medication Review"]
     : ["Contact Date","Survival Status","Ongoing Adverse Events","New Anticancer Therapy","Follow-up Outcome","Investigator Comments"];
+};
 
 const loginAccounts = [
   ["admin","System Administrator"],
@@ -47,10 +67,17 @@ type SopDocument = {
   source: "library" | "uploaded";
 };
 
+type SelectedEdc = {
+  site: string;
+  subject: string;
+  visit: string;
+  form: string;
+};
+
 const companyWebsiteUrl = "/wyx-company.html";
 
 export default function Platform(){
-  const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("admin"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [sopOpen,setSopOpen]=useState(true); const [sopSection,setSopSection]=useState(""); const [selectedSop,setSelectedSop]=useState<SopDocument|null>(null); const [uploadedSops,setUploadedSops]=useState<Record<string,SopDocument[]>>({}); const [sopOverrides,setSopOverrides]=useState<Record<string,Partial<SopDocument>>>({}); const [sopMenu,setSopMenu]=useState<{x:number;y:number;doc:SopDocument}|null>(null); const [pendingFileAction,setPendingFileAction]=useState<{type:"upload"|"replace";doc?:SopDocument}|null>(null); const fileInputRef=useRef<HTMLInputElement|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<{site:string;subject:string;visit:string;form:string}|null>(null); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active];
+  const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("admin"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [sopOpen,setSopOpen]=useState(true); const [sopSection,setSopSection]=useState(""); const [selectedSop,setSelectedSop]=useState<SopDocument|null>(null); const [uploadedSops,setUploadedSops]=useState<Record<string,SopDocument[]>>({}); const [sopOverrides,setSopOverrides]=useState<Record<string,Partial<SopDocument>>>({}); const [sopMenu,setSopMenu]=useState<{x:number;y:number;doc:SopDocument}|null>(null); const [pendingFileAction,setPendingFileAction]=useState<{type:"upload"|"replace";doc?:SopDocument}|null>(null); const fileInputRef=useRef<HTMLInputElement|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<SelectedEdc|null>(null); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active];
   const canManageEtmf = loginRole === "admin";
   const sopKey = (doc:SopDocument) => `${doc.section}/${doc.file}`;
   const librarySopDocs = (sectionCode:string) => (sopSections.find(section=>section.code===sectionCode)?.files||[]).map(file=>{

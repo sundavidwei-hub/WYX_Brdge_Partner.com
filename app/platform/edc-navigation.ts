@@ -1,5 +1,7 @@
+import { wyxEdcTemplate } from "./edc-template";
+
 export type EdcVisitGroup = {
-  name: "Screen" | "Treatment Visits" | "Follow-up Visits";
+  name: string;
   forms: string[];
 };
 
@@ -36,7 +38,21 @@ const subject = (id: string, status: EdcSubject["status"]): EdcSubject => ({
   visits: standardVisits,
 });
 
+const templateVisits: EdcVisitGroup[] = wyxEdcTemplate.map(group=>({
+  name: group.name,
+  forms: group.forms.map(form=>`${String(form.id).padStart(3,"0")} · ${form.name}`),
+}));
+
 export const edcSites: EdcSite[] = [
+  {
+    code: "WYX Template",
+    name: "Reusable protocol visit and CRF library",
+    subjects: [{
+      id: "Protocol Visit Library",
+      status: "Eligible",
+      visits: templateVisits,
+    }],
+  },
   {
     code: "Site 101",
     name: "Shanghai Central Hospital",
