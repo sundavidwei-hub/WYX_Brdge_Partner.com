@@ -19,6 +19,17 @@ export type EdcSite = {
 
 const standardVisits: EdcVisitGroup[] = [
   {
+    name: "Subject-Level Logs",
+    forms: [
+      "Medical History Log",
+      "Current Medical Conditions with CTCAE Grade",
+      "Medication Log",
+      "Adverse Event Log",
+      "Non-Drug Therapy Log",
+      "Tumor Assessment Log",
+    ],
+  },
+  {
     name: "Screen",
     forms: ["Demographics", "Inclusion / Exclusion", "Medical Monitor Eligibility"],
   },
@@ -63,7 +74,7 @@ const ealProtocolVisits: EdcVisitGroup[] = [
     forms: [
       "Medical History Log",
       "Current Medical Conditions with CTCAE Grade",
-      "Current / Concomitant Treatment Log",
+      "Medication Log",
       "Previous Oncology Treatment Log",
       "Adverse Event Log",
       "Serious Adverse Event Details",

@@ -101,10 +101,13 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
   const [draftTerm, setDraftTerm] = useState("");
   const [draftGrade, setDraftGrade] = useState("1");
   const [aeDetail, setAeDetail] = useState({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
+  const emptyMedication = { type: "Current", category: "Prescription", atc: "", dose: "", unit: "mg", unitOther: "", frequency: "Once daily", frequencyOther: "", route: "Oral", routeOther: "", start: "", ongoing: "Yes", end: "", indication1: "Treat Medical History", indication1Detail: "", indication2: "None", indication2Detail: "", aeLink: "", mhLink: "", prescriber: "", specialty: "Oncology", prescriptionSite: "Study Site", source: "Commercial", stopReason: "", capturedAt: "Screening", capturedBy: "", capturedDate: "", verified: "No", verifiedDate: "", comments: "", attachment: "" };
+  const [medication, setMedication] = useState(emptyMedication);
   const [workflow, setWorkflow] = useState("Draft");
   const [uploadedFile, setUploadedFile] = useState("");
   const kind = formKind(selected.form);
   const isAeForm = selected.form.includes("Adverse Event");
+  const isMedicationForm = selected.form.includes("Medication");
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
 
   useEffect(() => {
@@ -112,6 +115,7 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     setRecords([]);
     setDraftTerm("");
     setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
+    setMedication(emptyMedication);
     setWorkflow("Draft");
     setUploadedFile("");
   }, [selected.site, selected.subject, selected.visit, selected.form]);
@@ -124,6 +128,35 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     ]);
     setDraftTerm("");
   };
+
+  const addMedication = () => {
+    if (!draftTerm.trim() || !medication.dose || !medication.start) return;
+    setRecords(current => [
+      ...current,
+      {
+        id: current.length + 1,
+        term: draftTerm.trim(),
+        status: medication.ongoing === "Yes" ? "Ongoing" : "Stopped",
+        grade: `${medication.dose} ${medication.unit === "Other" ? medication.unitOther : medication.unit}`,
+        onset: medication.start,
+        serious: "No",
+        relationship: medication.route,
+        action: medication.frequency,
+        outcome: medication.indication1Detail || medication.indication1,
+        comment: medication.comments,
+      },
+    ]);
+    setDraftTerm("");
+    setMedication(emptyMedication);
+  };
+
+  const medicationDuration = useMemo(() => {
+    if (!medication.start) return "";
+    const start = new Date(medication.start).getTime();
+    const end = medication.ongoing === "Yes" ? Date.now() : new Date(medication.end).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "";
+    return `${Math.floor((end - start) / 86400000) + 1} days`;
+  }, [medication.start, medication.end, medication.ongoing]);
 
   const warningFor = (row: RangeDefinition) => {
     const raw = values[row.label];
@@ -193,9 +226,56 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
         <section className="enhanced-card">
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            <button onClick={addRecord}>+ Add New</button>
+            <button onClick={isMedicationForm ? addMedication : addRecord}>+ Add {isMedicationForm ? "Medication" : "New"}</button>
           </div>
-          {isAeForm ? <div className="ae-detail-grid">
+          {isMedicationForm ? <div className="medication-form">
+            <fieldset><legend>A. Medication Identification</legend>
+              <label>Medication Name *<input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} maxLength={200} /></label>
+              <label>Medication Type *<select value={medication.type} onChange={event => setMedication(current => ({...current,type:event.target.value}))}><option>Prior</option><option>Current</option></select></label>
+              <label>Category<select value={medication.category} onChange={event => setMedication(current => ({...current,category:event.target.value}))}><option>Prescription</option><option>Over-the-Counter</option><option>Herbal / Supplement</option><option>Other</option></select></label>
+              <label>ATC Code<input value={medication.atc} onChange={event => setMedication(current => ({...current,atc:event.target.value}))} maxLength={10} /></label>
+            </fieldset>
+            <fieldset><legend>B. Dosage Information</legend>
+              <label>Dose *<input type="number" step="any" value={medication.dose} onChange={event => setMedication(current => ({...current,dose:event.target.value}))} /></label>
+              <label>Dose Unit *<select value={medication.unit} onChange={event => setMedication(current => ({...current,unit:event.target.value}))}>{["mg","g","ug","mL","IU","uL","Vial","Tablet","Box","Drop","Spray","Capsule","Bottle","Unknown","Other"].map(item => <option key={item}>{item}</option>)}</select></label>
+              {medication.unit === "Other" && <label>Other Unit<input value={medication.unitOther} onChange={event => setMedication(current => ({...current,unitOther:event.target.value}))} /></label>}
+              <label>Frequency *<select value={medication.frequency} onChange={event => setMedication(current => ({...current,frequency:event.target.value}))}>{["Once daily","Twice daily","Three times daily","Four times daily","Every other day","Once weekly","Twice weekly","Every 4 hours","Every 6 hours","Every 8 hours","Every 12 hours","As needed (PRN)","Once","Unknown","Other"].map(item => <option key={item}>{item}</option>)}</select></label>
+              {medication.frequency === "Other" && <label>Other Frequency<input value={medication.frequencyOther} onChange={event => setMedication(current => ({...current,frequencyOther:event.target.value}))} /></label>}
+              <label>Route *<select value={medication.route} onChange={event => setMedication(current => ({...current,route:event.target.value}))}>{["Oral","Intravenous Bolus","Intravenous Drip","Intramuscular","Subcutaneous","Topical","Inhalation","Nasal","Ophthalmic","Rectal","Sublingual","Transdermal","Unknown","Other"].map(item => <option key={item}>{item}</option>)}</select></label>
+              {medication.route === "Other" && <label>Other Route<input value={medication.routeOther} onChange={event => setMedication(current => ({...current,routeOther:event.target.value}))} /></label>}
+            </fieldset>
+            <fieldset><legend>C. Timing and Duration</legend>
+              <label>Start Date *<input type="date" value={medication.start} onChange={event => setMedication(current => ({...current,start:event.target.value}))} /></label>
+              <label>Is Ongoing? *<select value={medication.ongoing} onChange={event => setMedication(current => ({...current,ongoing:event.target.value}))}><option>Yes</option><option>No</option></select></label>
+              {medication.ongoing === "No" && <label>End Date *<input type="date" value={medication.end} onChange={event => setMedication(current => ({...current,end:event.target.value}))} /></label>}
+              <label>Duration<input readOnly value={medicationDuration} placeholder="Auto-calculated" /></label>
+              {medication.ongoing === "No" && <label>Reason for Stopping<select value={medication.stopReason} onChange={event => setMedication(current => ({...current,stopReason:event.target.value}))}><option value="">Select</option><option>Completed Course</option><option>Adverse Event</option><option>Lack of Efficacy</option><option>Treatment Changed</option><option>Subject Decision</option><option>Other</option></select></label>}
+            </fieldset>
+            <fieldset><legend>D. Indications and Record Links</legend>
+              <label>Indication 1 *<select value={medication.indication1} onChange={event => setMedication(current => ({...current,indication1:event.target.value}))}><option>Treat Adverse Event</option><option>Treat Medical History</option><option>Prophylaxis</option><option>Health Supplement</option><option>Other</option></select></label>
+              <label>Indication 1 Details<input value={medication.indication1Detail} onChange={event => setMedication(current => ({...current,indication1Detail:event.target.value}))} /></label>
+              {medication.indication1 === "Treat Adverse Event" && <label>Link to AE<select value={medication.aeLink} onChange={event => setMedication(current => ({...current,aeLink:event.target.value}))}><option value="">Select subject AE</option><option>AE-001</option><option>AE-002</option></select></label>}
+              {medication.indication1 === "Treat Medical History" && <label>Link to Medical History<select value={medication.mhLink} onChange={event => setMedication(current => ({...current,mhLink:event.target.value}))}><option value="">Select history record</option><option>MH-001</option><option>MH-002</option></select></label>}
+              <label>Indication 2<select value={medication.indication2} onChange={event => setMedication(current => ({...current,indication2:event.target.value}))}><option>None</option><option>Treat Adverse Event</option><option>Treat Medical History</option><option>Prophylaxis</option><option>Health Supplement</option><option>Other</option></select></label>
+              {medication.indication2 !== "None" && <label>Indication 2 Details<input value={medication.indication2Detail} onChange={event => setMedication(current => ({...current,indication2Detail:event.target.value}))} /></label>}
+            </fieldset>
+            <fieldset><legend>E. Prescriber and Source</legend>
+              <label>Prescriber<input value={medication.prescriber} onChange={event => setMedication(current => ({...current,prescriber:event.target.value}))} /></label>
+              <label>Prescriber Specialty<select value={medication.specialty} onChange={event => setMedication(current => ({...current,specialty:event.target.value}))}><option>Oncology</option><option>Cardiology</option><option>Endocrinology</option><option>Primary Care</option><option>Other</option></select></label>
+              <label>Site of Prescription<select value={medication.prescriptionSite} onChange={event => setMedication(current => ({...current,prescriptionSite:event.target.value}))}><option>Study Site</option><option>External Facility</option><option>Subject&apos;s Own</option></select></label>
+              <label>Medication Source<select value={medication.source} onChange={event => setMedication(current => ({...current,source:event.target.value}))}><option>Study Drug</option><option>Commercial</option><option>Other</option></select></label>
+            </fieldset>
+            <fieldset><legend>F. Capture, Verification and Documents</legend>
+              <label>Captured At<select value={medication.capturedAt} onChange={event => setMedication(current => ({...current,capturedAt:event.target.value}))}><option>Screening</option><option>On-Treatment</option><option>End of Treatment</option><option>Follow-up</option><option>Unscheduled Visit</option></select></label>
+              <label>Captured By<input value={medication.capturedBy} onChange={event => setMedication(current => ({...current,capturedBy:event.target.value}))} /></label>
+              <label>Date Captured<input type="date" value={medication.capturedDate} onChange={event => setMedication(current => ({...current,capturedDate:event.target.value}))} /></label>
+              <label>Verified with Subject?<select value={medication.verified} onChange={event => setMedication(current => ({...current,verified:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              {medication.verified === "Yes" && <label>Verified Date<input type="date" value={medication.verifiedDate} onChange={event => setMedication(current => ({...current,verifiedDate:event.target.value}))} /></label>}
+              <label>Supporting Document<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={event => setMedication(current => ({...current,attachment:event.target.files?.[0]?.name || ""}))} /></label>
+              <label className="med-wide">Comments<textarea value={medication.comments} onChange={event => setMedication(current => ({...current,comments:event.target.value}))} maxLength={1999} /></label>
+            </fieldset>
+            <button className="submit-review medication-save" onClick={addMedication}>Save Medication to Subject Log</button>
+          </div> : isAeForm ? <div className="ae-detail-grid">
             <label>AE term<input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Enter MedDRA-compatible event term" /></label>
             <label>Onset date<input type="date" value={aeDetail.onset} onChange={event => setAeDetail(current => ({...current,onset:event.target.value}))} /></label>
             <label>CTCAE grade<select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option></select></label>
@@ -214,9 +294,9 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
               <button onClick={addRecord}>Add record</button>
             </div>}
           <div className="log-table">
-            <div><b>#</b><b>Term</b><b>Grade</b><b>Status</b><b>Action</b></div>
+            <div><b>#</b><b>{isMedicationForm ? "Medication" : "Term"}</b><b>{isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
-            {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
+            {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}{isMedicationForm && <small>{record.relationship} · {record.action} · {record.outcome}</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
           </div>
           <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>
         </section>
