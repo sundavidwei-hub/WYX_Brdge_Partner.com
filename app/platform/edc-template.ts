@@ -14,6 +14,20 @@ const numbered = (start: number, names: string[]): EdcTemplateForm[] =>
 
 export const wyxEdcTemplate: EdcTemplateGroup[] = [
   {
+    name: "Subject-Level Logs",
+    shortName: "Subject Logs",
+    forms: numbered(122, [
+      "Medical History Log",
+      "Current Medical Conditions with CTCAE Grade",
+      "Adverse Event Log",
+      "Medication Log",
+      "Non-Drug Therapy Log",
+      "Previous Oncology Treatment Log",
+      "Tumor Assessment Log",
+      "Subsequent Therapy Log",
+    ]),
+  },
+  {
     name: "Screening",
     shortName: "Screening",
     forms: numbered(1, [
@@ -52,6 +66,8 @@ export const wyxEdcTemplate: EdcTemplateGroup[] = [
       "Tumor Assessment – New Lesions",
       "Efficacy Assessment",
       "Eligibility Criteria",
+      "Eligibility Submission Workflow",
+      "Medical Monitor Eligibility Review",
     ]),
   },
   {
