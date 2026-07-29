@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./platform.css";
 import { sopLabel, sopSections } from "./sop-library";
-import { edcSites } from "./edc-navigation";
+import { edcSitesByTrial } from "./edc-navigation";
 import { wyxTemplateFields } from "./edc-template";
 
 const modules = [
@@ -78,6 +78,7 @@ const companyWebsiteUrl = "/wyx-company.html";
 
 export default function Platform(){
   const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("admin"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [sopOpen,setSopOpen]=useState(true); const [sopSection,setSopSection]=useState(""); const [selectedSop,setSelectedSop]=useState<SopDocument|null>(null); const [uploadedSops,setUploadedSops]=useState<Record<string,SopDocument[]>>({}); const [sopOverrides,setSopOverrides]=useState<Record<string,Partial<SopDocument>>>({}); const [sopMenu,setSopMenu]=useState<{x:number;y:number;doc:SopDocument}|null>(null); const [pendingFileAction,setPendingFileAction]=useState<{type:"upload"|"replace";doc?:SopDocument}|null>(null); const fileInputRef=useRef<HTMLInputElement|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<SelectedEdc|null>(null); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active];
+  const edcSites = edcSitesByTrial[trial] || [];
   const canManageEtmf = loginRole === "admin";
   const sopKey = (doc:SopDocument) => `${doc.section}/${doc.file}`;
   const librarySopDocs = (sectionCode:string) => (sopSections.find(section=>section.code===sectionCode)?.files||[]).map(file=>{
@@ -95,6 +96,7 @@ export default function Platform(){
   const openSopMenu = (event:React.MouseEvent,doc:SopDocument) => {event.preventDefault();setSopMenu({x:event.clientX,y:event.clientY,doc})};
   useEffect(()=>{if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");},[]);
   useEffect(()=>{const close=()=>setSopMenu(null);window.addEventListener("click",close);window.addEventListener("keydown",close);return()=>{window.removeEventListener("click",close);window.removeEventListener("keydown",close)}},[]);
+  useEffect(()=>{setEdcSite("");setEdcSubject("");setEdcVisit("");setSelectedEdc(null)},[trial]);
   const goPlatformHome=()=>{setActive("overview");setTrial("WYX")};
   const goModuleHome=()=>{setSelectedSop(null);setSopSection("");setSelectedEdc(null);setEdcSite("");setEdcSubject("");setEdcVisit("");window.scrollTo({top:0,behavior:"smooth"})};
   const selectDatabase=(database:string)=>{setActive(database||"overview");setSelectedSop(null);setSopSection("");setSelectedEdc(null);setEdcSite("");setEdcSubject("");setEdcVisit("")};

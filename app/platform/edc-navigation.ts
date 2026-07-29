@@ -43,7 +43,7 @@ const templateVisits: EdcVisitGroup[] = wyxEdcTemplate.map(group=>({
   forms: group.forms.map(form=>`${String(form.id).padStart(3,"0")} · ${form.name}`),
 }));
 
-export const edcSites: EdcSite[] = [
+const wyxTemplateSites: EdcSite[] = [
   {
     code: "WYX Template",
     name: "Reusable protocol visit and CRF library",
@@ -53,6 +53,9 @@ export const edcSites: EdcSite[] = [
       visits: templateVisits,
     }],
   },
+];
+
+const ealSites: EdcSite[] = [
   {
     code: "Site 101",
     name: "Shanghai Central Hospital",
@@ -80,3 +83,27 @@ export const edcSites: EdcSite[] = [
     ],
   },
 ];
+
+const wyx301Sites: EdcSite[] = [
+  {
+    code: "Site 301",
+    name: "WYX-301 China Clinical Center",
+    subjects: [
+      subject("WYX301-301-001", "On Treatment"),
+      subject("WYX301-301-002", "Screening"),
+    ],
+  },
+  {
+    code: "Site 401",
+    name: "WYX-301 US Clinical Center",
+    subjects: [
+      subject("WYX301-401-001", "Eligible"),
+    ],
+  },
+];
+
+export const edcSitesByTrial: Record<string, EdcSite[]> = {
+  WYX: wyxTemplateSites,
+  "EAL-HCC-001": ealSites,
+  "WYX-301": wyx301Sites,
+};
