@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import LymphomaAssessment from "./lymphoma-assessment";
 
 type SelectedEdc = {
   site: string;
@@ -94,6 +95,7 @@ const logForms = [
   "Adverse Event",
   "Non-Drug Therapy",
   "Tumor Assessment",
+  "Lymphoma Assessment",
 ];
 
 const formKind = (form: string) => {
@@ -136,6 +138,7 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
   const isMedicationForm = selected.form.includes("Medication");
   const isTherapyForm = selected.form.includes("Previous Oncology Treatment") || selected.form.includes("Subsequent Therapy");
   const isTumorForm = selected.form.includes("Tumor Assessment");
+  const isLymphomaForm = selected.form.includes("Lymphoma Assessment");
   const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
 
@@ -317,9 +320,9 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
         <section className="enhanced-card">
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            {!isTumorForm && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
+            {!isTumorForm && !isLymphomaForm && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
           </div>
-          {isTumorForm ? <div className="tumor-form">
+          {isLymphomaForm ? <LymphomaAssessment/> : isTumorForm ? <div className="tumor-form">
             <fieldset><legend>A. RECIST 1.1 Assessment</legend>
               <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select></label>
               {tumorMeta.performed === "No" && <label>If No, Reason<input value={tumorMeta.reason} onChange={event => setTumorMeta(current => ({...current,reason:event.target.value}))} /></label>}
@@ -461,12 +464,12 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
               <select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="N/A">N/A</option></select>
               <button onClick={addRecord}>Add record</button>
             </div>}
-          {!isTumorForm && <div className="log-table">
+          {!isTumorForm && !isLymphomaForm && <div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
             {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}{isMedicationForm && <small>{record.relationship} · {record.action} · {record.outcome}</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
           </div>}
-          {!isTumorForm && <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>}
+          {!isTumorForm && !isLymphomaForm && <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>}
         </section>
       )}
 

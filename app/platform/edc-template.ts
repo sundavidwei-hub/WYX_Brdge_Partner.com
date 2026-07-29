@@ -24,6 +24,7 @@ export const wyxEdcTemplate: EdcTemplateGroup[] = [
       "Non-Drug Therapy Log",
       "Previous Oncology Treatment Log",
       "Tumor Assessment Log",
+      "Lymphoma Assessment Log",
       "Subsequent Therapy Log",
     ]),
   },
