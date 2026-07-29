@@ -14,6 +14,9 @@ type Props = {
   selected: SelectedEdc;
   trial: string;
   role: string;
+  initialWorkflow?: string;
+  onWorkflowChange?: (workflow: string) => void;
+  onEligibilityApproved?: () => void;
 };
 
 type RangeDefinition = {
@@ -109,13 +112,14 @@ const formKind = (form: string) => {
 };
 
 const isEligibility = (selected: SelectedEdc) =>
+  selected.form.includes("Screening:") ||
   selected.form.includes("Inclusion") ||
   selected.form.includes("Eligibility") ||
   selected.form.includes("Medical Monitor");
 
 const isLog = (form: string) => logForms.some(label => form.includes(label));
 
-export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
+export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [records, setRecords] = useState<Array<{ id: number; term: string; status: string; grade: string; onset: string; serious: string; relationship: string; action: string; outcome: string; comment: string }>>([]);
   const [draftTerm, setDraftTerm] = useState("");
@@ -131,7 +135,11 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
   const [newLesions, setNewLesions] = useState<OtherLesion[]>([]);
   const [targetDraft, setTargetDraft] = useState({ site: "Liver", description: "", lymphNode: "No", longDiameter: "", shortDiameter: "", status: "Present and Measurable" });
   const [otherDraft, setOtherDraft] = useState({ type: "Non-Target", site: "Liver", description: "", status: "Present" });
-  const [workflow, setWorkflow] = useState("Draft");
+  const [workflow, setWorkflow] = useState(initialWorkflow);
+  const [demographics, setDemographics] = useState({ initials: "", birthDate: "", sex: "", race: "", ethnicity: "" });
+  const [criteriaAnswers, setCriteriaAnswers] = useState<Record<number, "Yes" | "No">>({});
+  const [criteriaComments, setCriteriaComments] = useState<Record<number, string>>({});
+  const [medicalComment, setMedicalComment] = useState("");
   const [uploadedFile, setUploadedFile] = useState("");
   const kind = formKind(selected.form);
   const isAeForm = selected.form.includes("Adverse Event");
@@ -153,9 +161,18 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     setTargetLesions([]);
     setNonTargetLesions([]);
     setNewLesions([]);
-    setWorkflow("Draft");
+    setWorkflow(initialWorkflow);
+    setDemographics({ initials: "", birthDate: "", sex: "", race: "", ethnicity: "" });
+    setCriteriaAnswers({});
+    setCriteriaComments({});
+    setMedicalComment("");
     setUploadedFile("");
-  }, [selected.site, selected.subject, selected.visit, selected.form]);
+  }, [selected.site, selected.subject, selected.visit, selected.form, initialWorkflow]);
+
+  const changeWorkflow = (next: string) => {
+    setWorkflow(next);
+    onWorkflowChange?.(next);
+  };
 
   const addRecord = () => {
     if (!draftTerm.trim()) return;
@@ -280,6 +297,9 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
         "Life expectancy requirement met",
         "Signed informed consent",
       ];
+  const demographicsComplete = Boolean(demographics.initials && demographics.birthDate && demographics.sex && demographics.race && demographics.ethnicity);
+  const allCriteriaComplete = criteria.every((_, index) => Boolean(criteriaAnswers[index]));
+  const screeningComplete = demographicsComplete && allCriteriaComplete;
 
   return (
     <article className="document-only enhanced-crf">
@@ -478,18 +498,35 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
           <div className="workflow-strip">
             {["Draft", "Pending Review", "In Review", "Approved"].map((step, index) => <span className={workflow === step ? "active" : ""} key={step}><b>{index + 1}</b>{step}</span>)}
           </div>
-          <h2>Protocol eligibility criteria</h2>
-          <p>CRC must answer every item before submission. Medical Monitor approval activates enrollment and IWRS randomization.</p>
+          <h2>Screening: demographics and protocol eligibility</h2>
+          <p>CRC must complete every required demographic field and answer Yes or No for every criterion. The completion box is checked automatically when an answer is recorded.</p>
+          <fieldset className="demographics-grid">
+            <legend>Subject demographics</legend>
+            <label>Subject Initials *<input value={demographics.initials} onChange={event => setDemographics(current => ({...current, initials: event.target.value}))} disabled={role === "medical"} /></label>
+            <label>Date of Birth *<input type="date" value={demographics.birthDate} onChange={event => setDemographics(current => ({...current, birthDate: event.target.value}))} disabled={role === "medical"} /></label>
+            <label>Sex at Birth *<select value={demographics.sex} onChange={event => setDemographics(current => ({...current, sex: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Female</option><option>Male</option><option>Intersex</option><option>Unknown</option></select></label>
+            <label>Race *<select value={demographics.race} onChange={event => setDemographics(current => ({...current, race: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Asian</option><option>Black or African American</option><option>White</option><option>American Indian or Alaska Native</option><option>Native Hawaiian or Other Pacific Islander</option><option>Other</option></select></label>
+            <label>Ethnicity *<select value={demographics.ethnicity} onChange={event => setDemographics(current => ({...current, ethnicity: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Hispanic or Latino</option><option>Not Hispanic or Latino</option><option>Not reported</option><option>Unknown</option></select></label>
+          </fieldset>
           <div className="criteria-list">
-            {criteria.map((criterion, index) => <label key={criterion}><span><b>{index + 1}.</b>{criterion}</span><select defaultValue=""><option value="" disabled>Select</option><option>Yes - verified</option><option>No</option><option>Information requested</option></select><input placeholder="Comment" /></label>)}
+            <div className="criteria-heading"><b>Done</b><b>Protocol criterion</b><b>Answer</b><b>CRC comment</b></div>
+            {criteria.map((criterion, index) => <div className="criterion-row" key={criterion}>
+              <input type="checkbox" checked={Boolean(criteriaAnswers[index])} readOnly aria-label={`Criterion ${index + 1} completed`} />
+              <span><b>{index + 1}.</b> {criterion}</span>
+              <span className="yes-no">
+                <label><input type="checkbox" checked={criteriaAnswers[index] === "Yes"} onChange={() => setCriteriaAnswers(current => ({...current, [index]: "Yes"}))} disabled={role === "medical"} />Yes</label>
+                <label><input type="checkbox" checked={criteriaAnswers[index] === "No"} onChange={() => setCriteriaAnswers(current => ({...current, [index]: "No"}))} disabled={role === "medical"} />No</label>
+              </span>
+              <input value={criteriaComments[index] || ""} onChange={event => setCriteriaComments(current => ({...current, [index]: event.target.value}))} placeholder="CRC comment" disabled={role === "medical"} />
+            </div>)}
           </div>
           <label className="upload-control eligibility-upload">Upload Supporting Documents
             <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" />
           </label>
           <div className="eligibility-actions">
             {role === "medical"
-              ? <><button onClick={() => setWorkflow("In Review")}>Start Review</button><button className="approve" onClick={() => setWorkflow("Approved")}>Approve and Notify Site</button><button onClick={() => setWorkflow("Info Requested")}>Request Information</button></>
-              : <button className="submit-review" onClick={() => setWorkflow("Pending Review")}>Submit for Medical Monitor Review</button>}
+              ? <><label className="medical-review-comment">Medical Monitor Comment<textarea value={medicalComment} onChange={event => setMedicalComment(event.target.value)} placeholder="Review comment, clarification, or approval rationale" /></label><button onClick={() => changeWorkflow("In Review")}>Start Review</button><button className="approve" disabled={workflow !== "Pending Review" && workflow !== "In Review"} onClick={() => { changeWorkflow("Approved"); onEligibilityApproved?.(); }}>Confirm Eligible and Enroll</button><button onClick={() => changeWorkflow("Information Requested")}>Write Query / Request Information</button></>
+              : <><span className={`completion-state ${screeningComplete ? "complete" : ""}`}>{screeningComplete ? "All required screening fields complete" : "Complete all demographics and Yes/No answers to submit"}</span><button className="submit-review" disabled={!screeningComplete} onClick={() => changeWorkflow("Pending Review")}>Done — Submit for Medical Monitor Review</button></>}
           </div>
         </section>
       )}
