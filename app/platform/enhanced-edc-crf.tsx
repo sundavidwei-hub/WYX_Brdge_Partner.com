@@ -22,6 +22,23 @@ type RangeDefinition = {
   high?: number;
 };
 
+type TargetLesion = {
+  id: number;
+  site: string;
+  description: string;
+  lymphNode: string;
+  longDiameter: number;
+  shortDiameter: number;
+  status: string;
+};
+
+type OtherLesion = {
+  id: number;
+  site: string;
+  description: string;
+  status: string;
+};
+
 const ranges: Record<string, RangeDefinition[]> = {
   vital: [
     { label: "Systolic BP", unit: "mmHg", low: 90, high: 140 },
@@ -106,12 +123,19 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
   const [medication, setMedication] = useState(emptyMedication);
   const emptyTherapy = { category: "Systemic Therapy", setting: "Adjuvant", line: "1", regimen: "", agents: "", indication: "", start: "", ongoing: "No", end: "", cycles: "", dose: "", unit: "mg", frequency: "", route: "Intravenous", radiationSite: "", totalDose: "", surgeryProcedure: "", surgerySite: "", bestResponse: "Not evaluated", progressionDate: "", stopReason: "", linkedTumor: "", linkedAe: "", facility: "", treatingPhysician: "", capturedAt: "Screening", verified: "No", verifiedDate: "", document: "", comments: "" };
   const [therapy, setTherapy] = useState(emptyTherapy);
+  const [tumorMeta, setTumorMeta] = useState({ performed: "Yes", reason: "", date: "", timepoint: "Screening / Baseline", method: "Contrast-enhanced CT", baselineSum: "", nadirSum: "", comments: "" });
+  const [targetLesions, setTargetLesions] = useState<TargetLesion[]>([]);
+  const [nonTargetLesions, setNonTargetLesions] = useState<OtherLesion[]>([]);
+  const [newLesions, setNewLesions] = useState<OtherLesion[]>([]);
+  const [targetDraft, setTargetDraft] = useState({ site: "Liver", description: "", lymphNode: "No", longDiameter: "", shortDiameter: "", status: "Present and Measurable" });
+  const [otherDraft, setOtherDraft] = useState({ type: "Non-Target", site: "Liver", description: "", status: "Present" });
   const [workflow, setWorkflow] = useState("Draft");
   const [uploadedFile, setUploadedFile] = useState("");
   const kind = formKind(selected.form);
   const isAeForm = selected.form.includes("Adverse Event");
   const isMedicationForm = selected.form.includes("Medication");
   const isTherapyForm = selected.form.includes("Previous Oncology Treatment") || selected.form.includes("Subsequent Therapy");
+  const isTumorForm = selected.form.includes("Tumor Assessment");
   const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
 
@@ -122,6 +146,10 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
     setMedication(emptyMedication);
     setTherapy(emptyTherapy);
+    setTumorMeta({ performed: "Yes", reason: "", date: "", timepoint: "Screening / Baseline", method: "Contrast-enhanced CT", baselineSum: "", nadirSum: "", comments: "" });
+    setTargetLesions([]);
+    setNonTargetLesions([]);
+    setNewLesions([]);
     setWorkflow("Draft");
     setUploadedFile("");
   }, [selected.site, selected.subject, selected.visit, selected.form]);
@@ -183,6 +211,42 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
       },
     ]);
     setTherapy(emptyTherapy);
+  };
+
+  const targetSum = targetLesions.reduce((total, lesion) => total + (lesion.lymphNode === "Yes" ? lesion.shortDiameter : lesion.longDiameter), 0);
+  const baselineSum = Number(tumorMeta.baselineSum) || targetSum;
+  const nadirSum = Number(tumorMeta.nadirSum) || Math.min(baselineSum || targetSum, targetSum);
+  const baselineChange = baselineSum ? ((targetSum - baselineSum) / baselineSum) * 100 : 0;
+  const nadirChange = nadirSum ? ((targetSum - nadirSum) / nadirSum) * 100 : 0;
+  const allTargetsGone = targetLesions.length > 0 && targetLesions.every(lesion => lesion.status === "Absent" || (lesion.lymphNode === "Yes" && lesion.shortDiameter < 10));
+  const allNonTargetsGone = nonTargetLesions.every(lesion => lesion.status === "Absent");
+  const recistResponse = newLesions.length > 0
+    ? "PD"
+    : allTargetsGone && allNonTargetsGone
+      ? "CR"
+      : baselineChange <= -30
+        ? "PR"
+        : nadirChange >= 20 && targetSum - nadirSum >= 5
+          ? "PD"
+          : targetLesions.length
+            ? "SD"
+            : "Not Evaluable";
+
+  const addTargetLesion = () => {
+    const diameter = Number(targetDraft.longDiameter);
+    const short = Number(targetDraft.shortDiameter);
+    if (!targetDraft.description.trim() || !diameter || (targetDraft.lymphNode === "Yes" && !short) || targetLesions.length >= 5) return;
+    if (targetLesions.filter(lesion => lesion.site === targetDraft.site).length >= 2) return;
+    setTargetLesions(current => [...current, { id: current.length + 1, site: targetDraft.site, description: targetDraft.description.trim(), lymphNode: targetDraft.lymphNode, longDiameter: diameter, shortDiameter: short || 0, status: targetDraft.status }]);
+    setTargetDraft({ site: "Liver", description: "", lymphNode: "No", longDiameter: "", shortDiameter: "", status: "Present and Measurable" });
+  };
+
+  const addOtherLesion = () => {
+    if (!otherDraft.description.trim()) return;
+    const record = { id: otherDraft.type === "New" ? newLesions.length + 1 : nonTargetLesions.length + 1, site: otherDraft.site, description: otherDraft.description.trim(), status: otherDraft.type === "New" ? "New" : otherDraft.status };
+    if (otherDraft.type === "New") setNewLesions(current => [...current, record]);
+    else setNonTargetLesions(current => [...current, record]);
+    setOtherDraft({ type: "Non-Target", site: "Liver", description: "", status: "Present" });
   };
 
   const warningFor = (row: RangeDefinition) => {
@@ -253,9 +317,40 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
         <section className="enhanced-card">
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>
+            {!isTumorForm && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
           </div>
-          {isTherapyForm ? <div className="therapy-form">
+          {isTumorForm ? <div className="tumor-form">
+            <fieldset><legend>A. RECIST 1.1 Assessment</legend>
+              <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select></label>
+              {tumorMeta.performed === "No" && <label>If No, Reason<input value={tumorMeta.reason} onChange={event => setTumorMeta(current => ({...current,reason:event.target.value}))} /></label>}
+              <label>Assessment Date *<input type="date" value={tumorMeta.date} onChange={event => setTumorMeta(current => ({...current,date:event.target.value}))} /></label>
+              <label>Timepoint<select value={tumorMeta.timepoint} onChange={event => setTumorMeta(current => ({...current,timepoint:event.target.value}))}>{["Screening / Baseline","Week 6","Week 12","Week 18","Week 24","Week 30","Week 36","Week 42","Week 48","End of Treatment","PD Repeat","Unscheduled"].map(item => <option key={item}>{item}</option>)}</select></label>
+              <label>Imaging Method<select value={tumorMeta.method} onChange={event => setTumorMeta(current => ({...current,method:event.target.value}))}><option>Contrast-enhanced CT</option><option>Non-contrast CT</option><option>Contrast-enhanced MRI</option><option>MRI</option><option>Bone Scan</option><option>Chest X-ray</option><option>Other</option></select></label>
+              <label>Baseline Sum of Diameters (mm)<input type="number" min="0" value={tumorMeta.baselineSum} onChange={event => setTumorMeta(current => ({...current,baselineSum:event.target.value}))} placeholder="Auto from baseline if blank" /></label>
+              <label>Nadir Sum of Diameters (mm)<input type="number" min="0" value={tumorMeta.nadirSum} onChange={event => setTumorMeta(current => ({...current,nadirSum:event.target.value}))} placeholder="Auto from prior assessments if blank" /></label>
+            </fieldset>
+            {tumorMeta.performed === "Yes" && <><fieldset><legend>B. Target Lesions - Maximum 5, Maximum 2 per Organ</legend>
+              <label>Lesion Site<select value={targetDraft.site} onChange={event => setTargetDraft(current => ({...current,site:event.target.value}))}>{["Liver","Lung","Lymph Node","Bone","Brain","Adrenal","Kidney","Soft Tissue","Other"].map(item => <option key={item}>{item}</option>)}</select></label>
+              <label>Site Description *<input value={targetDraft.description} onChange={event => setTargetDraft(current => ({...current,description:event.target.value}))} placeholder="Segment, lobe, side or anatomical detail" /></label>
+              <label>Is Lymph Node?<select value={targetDraft.lymphNode} onChange={event => setTargetDraft(current => ({...current,lymphNode:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              <label>Longest Diameter (mm) *<input type="number" min="0" value={targetDraft.longDiameter} onChange={event => setTargetDraft(current => ({...current,longDiameter:event.target.value}))} /></label>
+              {targetDraft.lymphNode === "Yes" && <label>Short Axis Diameter (mm) *<input type="number" min="0" value={targetDraft.shortDiameter} onChange={event => setTargetDraft(current => ({...current,shortDiameter:event.target.value}))} /></label>}
+              <label>Lesion Status<select value={targetDraft.status} onChange={event => setTargetDraft(current => ({...current,status:event.target.value}))}><option>Present and Measurable</option><option>Present but Not Measurable</option><option>Absent</option><option>Not Evaluable</option></select></label>
+              <button type="button" onClick={addTargetLesion} disabled={targetLesions.length >= 5}>+ Add Target Lesion</button>
+              <div className="lesion-list tumor-wide">{targetLesions.length === 0 ? <p>No target lesions entered.</p> : targetLesions.map(lesion => <div key={lesion.id}><b>TL-{lesion.id}</b><span>{lesion.site} - {lesion.description}</span><span>{lesion.lymphNode === "Yes" ? `${lesion.shortDiameter} mm short axis` : `${lesion.longDiameter} mm`}</span><button onClick={() => setTargetLesions(current => current.filter(item => item.id !== lesion.id))}>Delete</button></div>)}</div>
+            </fieldset>
+            <fieldset><legend>C. Non-Target and New Lesions</legend>
+              <label>Lesion Type<select value={otherDraft.type} onChange={event => setOtherDraft(current => ({...current,type:event.target.value}))}><option>Non-Target</option><option>New</option></select></label>
+              <label>Lesion Site<select value={otherDraft.site} onChange={event => setOtherDraft(current => ({...current,site:event.target.value}))}>{["Liver","Lung","Lymph Node","Bone","Brain","Adrenal","Kidney","Soft Tissue","Other"].map(item => <option key={item}>{item}</option>)}</select></label>
+              <label>Description *<input value={otherDraft.description} onChange={event => setOtherDraft(current => ({...current,description:event.target.value}))} /></label>
+              {otherDraft.type === "Non-Target" && <label>Status<select value={otherDraft.status} onChange={event => setOtherDraft(current => ({...current,status:event.target.value}))}><option>Present</option><option>Absent</option><option>Unequivocal Progression</option><option>Not Evaluable</option></select></label>}
+              <button type="button" onClick={addOtherLesion}>+ Add {otherDraft.type} Lesion</button>
+              <div className="lesion-list tumor-wide">{nonTargetLesions.map(lesion => <div key={`nt-${lesion.id}`}><b>NT-{lesion.id}</b><span>{lesion.site} - {lesion.description}</span><span>{lesion.status}</span><button onClick={() => setNonTargetLesions(current => current.filter(item => item.id !== lesion.id))}>Delete</button></div>)}{newLesions.map(lesion => <div className="new-lesion" key={`new-${lesion.id}`}><b>NEW-{lesion.id}</b><span>{lesion.site} - {lesion.description}</span><span>Automatic PD trigger</span><button onClick={() => setNewLesions(current => current.filter(item => item.id !== lesion.id))}>Delete</button></div>)}</div>
+            </fieldset>
+            <section className={`recist-summary response-${recistResponse.toLowerCase().replace(" ","-")}`}><div><small>Current Sum</small><strong>{targetSum.toFixed(1)} mm</strong></div><div><small>Change from Baseline</small><strong>{baselineChange.toFixed(1)}%</strong></div><div><small>Change from Nadir</small><strong>{nadirChange.toFixed(1)}%</strong></div><div><small>RECIST 1.1 Response</small><strong>{recistResponse}</strong></div></section>
+            <label className="tumor-comments">Assessment Comments<textarea value={tumorMeta.comments} onChange={event => setTumorMeta(current => ({...current,comments:event.target.value}))} /></label>
+            <footer><button>Save Assessment</button><button className="submit-review">Submit for Review</button><button>Export</button><button>View Summary</button></footer></>}
+          </div> : isTherapyForm ? <div className="therapy-form">
             <fieldset><legend>A. {therapyPhase} Identification</legend>
               <label>Therapy Category *<select value={therapy.category} onChange={event => setTherapy(current => ({...current,category:event.target.value}))}><option>Systemic Therapy</option><option>Surgery</option><option>Radiotherapy</option><option>Locoregional Therapy</option><option>Cell Therapy</option><option>Other</option></select></label>
               <label>Treatment Setting<select value={therapy.setting} onChange={event => setTherapy(current => ({...current,setting:event.target.value}))}><option>Neoadjuvant</option><option>Adjuvant</option><option>Definitive</option><option>Maintenance</option><option>Palliative</option><option>Salvage</option><option>Other</option></select></label>
@@ -366,12 +461,12 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
               <select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="N/A">N/A</option></select>
               <button onClick={addRecord}>Add record</button>
             </div>}
-          <div className="log-table">
+          {!isTumorForm && <div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
             {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}{isMedicationForm && <small>{record.relationship} · {record.action} · {record.outcome}</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
-          </div>
-          <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>
+          </div>}
+          {!isTumorForm && <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>}
         </section>
       )}
 
