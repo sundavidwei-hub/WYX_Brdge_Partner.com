@@ -40,6 +40,73 @@ const edcFieldsFor = (visit: string, form = "") => {
   if (/^\d{3} · /.test(form)) {
     return wyxTemplateFields(form.replace(/^\d{3} · /, ""));
   }
+  if (visit === "Subject-Level Logs") {
+    return [
+      "Record Type",
+      "Clinical Term / Treatment",
+      "Diagnosis or Indication",
+      "CTCAE Grade",
+      "Start Date",
+      "Ongoing?",
+      "End Date",
+      "Serious?",
+      "Relationship to Study Treatment",
+      "Action Taken",
+      "Outcome",
+      "Source Document Verified?",
+      "Comments",
+    ];
+  }
+  if (visit.startsWith("Screening")) {
+    return [
+      "Assessment Date",
+      "Demographics Complete",
+      "Inclusion Criteria Complete",
+      "Exclusion Criteria Complete",
+      "Medical Monitor Eligibility",
+      "Vital Signs Complete",
+      "Physical Examination Complete",
+      "CBC / Hematology Complete",
+      "Serum Chemistry Complete",
+      "Coagulation Complete",
+      "Urinalysis / Stool Routine Complete",
+      "12-Lead ECG Complete",
+      "Tumor Imaging Complete",
+      "Screening Status",
+    ];
+  }
+  if (
+    visit.startsWith("W") ||
+    visit === "End of Treatment" ||
+    visit === "Early Termination" ||
+    visit.startsWith("Follow-up") ||
+    visit === "End of Study" ||
+    visit === "Unscheduled Visit"
+  ) {
+    return [
+      "Visit Date",
+      "Visit Performed?",
+      "Temperature (°C)",
+      "Pulse (bpm)",
+      "Respiratory Rate",
+      "Systolic Blood Pressure",
+      "Diastolic Blood Pressure",
+      "Weight (kg)",
+      "Physical Examination Result",
+      "ECOG Performance Status",
+      "CBC / Hematology Result",
+      "Serum Chemistry Result",
+      "Coagulation Result",
+      "Urinalysis / Stool Routine Result",
+      "12-Lead ECG Result",
+      "Clinically Significant Abnormality?",
+      "Adverse Events Reviewed?",
+      "Concomitant Medications Reviewed?",
+      "Protocol Procedures Complete?",
+      "Visit Outcome",
+      "Comments",
+    ];
+  }
   if (templateVisitNames.has(visit)) {
     return wyxTemplateFields(visit);
   }
@@ -110,7 +177,7 @@ export default function Platform(){
     <section className="app-main"><header className="app-top"><button className="module-home" onClick={active==="overview"?goPlatformHome:goModuleHome} aria-label={`${moduleName} home`}><p>{active==="overview"?"Platform home":"Database home"}</p><b>{moduleName}</b></button><div className="top-tools"><label>Trial<select value={trial} onChange={e=>setTrial(e.target.value)}>{trials.map(item=><option key={item}>{item}</option>)}</select></label><label>Database<select value={active==="overview"?"":active} onChange={e=>selectDatabase(e.target.value)}><option value="">Select database</option>{modules.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select></label><a className="website-link" href={companyWebsiteUrl}>WYX Website</a><span className="avatar">{loginRole.slice(0,2).toUpperCase()}</span><button className="sign-out" onClick={()=>{setAuthenticated(false);setLoginPassword("");goPlatformHome()}}>Sign out</button></div></header>
       <div className={`workspace ${(active==="etmf"&&selectedSop)||(active==="edc"&&selectedEdc)?"document-mode":""}`}>{active==="etmf"&&selectedSop&&<article className="document-only"><section className="sop-reader"><header><div><p>Reading in eTMF</p><h3>{selectedSop.label}</h3></div><div className="sop-reader-actions"><button onClick={()=>setSopMenu({x:window.innerWidth-190,y:116,doc:selectedSop})}>File actions</button>{canManageEtmf&&<button onClick={()=>downloadSop(selectedSop)}>Download</button>}<a href={selectedSop.url} target="_blank" rel="noreferrer">Open full screen</a></div></header><iframe title={selectedSop.label} src={`${selectedSop.url}#view=FitH`} /></section></article>}{active==="edc"&&selectedEdc&&<article className="document-only edc-workpage"><header><div><p>{selectedEdc.site} / {selectedEdc.subject} / {selectedEdc.visit}</p><h1>{selectedEdc.form}</h1></div><div><button>Save draft</button><button className="new-action">Submit</button></div></header><section className="edc-subject-strip"><span><small>Subject</small><b>{selectedEdc.subject}</b></span><span><small>Site</small><b>{selectedEdc.site}</b></span><span><small>Visit group</small><b>{selectedEdc.visit}</b></span><span><small>Form status</small><b>In progress</b></span></section><section className="edc-form"><div className="card-head"><h2>Case Report Form</h2><span>Role-based · Audit tracked</span></div>{edcFieldsFor(selectedEdc.visit).map((field,index)=><label key={field}><span><b>{index+1}. {field}</b><small>Required field</small></span>{field.includes("Complete")||field.includes("Review")?<select defaultValue=""><option value="" disabled>Select</option><option>Yes</option><option>No</option><option>Not applicable</option></select>:<input placeholder={`Enter ${field.toLowerCase()}`} />}</label>)}<footer><button>+ Add comment</button><button>Open query</button><span>Last saved just now</span></footer></section></article>}<div className="workspace-head"><div><p className="app-eyebrow">Live study workspace</p><h1>{view.title}</h1><p>{trial==="WYX"?"WYX system-level workspace":view.subtitle}</p></div><div className="head-actions"><button>Export</button><button className="new-action">+ New action</button></div></div>
         <div className="metric-grid">{view.metrics.map((m,i)=><article key={m[0]}><span>0{i+1}</span><strong>{m[0]}</strong><p>{m[1]}</p></article>)}</div>
-        {active==="edc"&&<><article className="activity-card integrity-panel"><div className="card-head"><h2>New-subject eligibility gate</h2><span>CRC → Medical Monitor → Eligible</span></div><p>CRC must complete demographics and answer Yes or No for every protocol inclusion and exclusion item. The Medical Monitor may review, comment, query, check all confirmation boxes, and approve. Only then are the complete clinical logs and all SoA visits activated.</p></article><article className="activity-card integrity-panel"><div className="card-head"><h2>Eligible-subject clinical logs</h2><span>Oncology forms activate by study configuration</span></div><div className="integrity-actions">{[["mh","Medical History & Previous Treatment"],["medication","Current Ongoing Treatment"],["baseline","Current Condition with AE Grade"],["ae","AE Log"],["sae","SAE / SUSAE details"],["oncology","Previous Oncology Treatment"],["tumor","Tumor Assessment"],["soa","Protocol SoA Visits"]].map(([id,label])=><button key={id} onClick={()=>setRecords(r=>({...r,[id]:(r[id]||0)+1}))}><b>+ {label}</b><small>{records[id]||0} demo records</small></button>)}</div><p>Checking Serious in the AE form opens the SAE/SUSAE fields. Only SAE and SUSAE records synchronize to PV; ordinary AEs remain in EDC.</p></article></>}
+        {active==="edc"&&<><article className="activity-card integrity-panel"><div className="card-head"><h2>New-subject eligibility gate</h2><span>CRC → Medical Monitor → Eligible</span></div><p>CRC must complete demographics and answer Yes or No for every protocol inclusion and exclusion item. The Medical Monitor may review, comment, query, check all confirmation boxes, and approve. Only then are the complete clinical logs and all SoA visits activated.</p></article><article className="activity-card integrity-panel"><div className="card-head"><h2>Eligible-subject clinical logs</h2><span>Oncology forms activate by study configuration</span></div><div className="integrity-actions">{[["mh","Medical History & Previous Treatment"],["medication","Current Ongoing Treatment"],["baseline","Current Condition with AE Grade"],["ae","AE Log"],["sae","SAE / SUSAE details"],["oncology","Previous Oncology Treatment"],["tumor","Tumor Assessment"],["soa","Protocol SoA Visits"]].map(([id,label])=><button key={id} onClick={()=>setRecords(r=>({...r,[id]:(r[id]||0)+1}))}><b>+ Add new {label}</b><small>{records[id]||0} records added</small></button>)}</div><p>Checking Serious in the AE form opens the SAE/SUSAE fields. Only SAE and SUSAE records synchronize to PV; ordinary AEs remain in EDC.</p></article></>}
         {active==="pv"&&<article className="activity-card integrity-panel"><div className="card-head"><h2>PV reporting workspace</h2><button onClick={()=>setRecords(r=>({...r,pvReport:(r.pvReport||0)+1}))}>Generate report</button></div><div className="integrity-actions">{["Overview & expedited queue","Safety cases & filters","Submissions & ACK","Follow-up queue","Deadline calendar","eTMF safety archive","Audit trail","Workflow settings"].map(label=><button key={label}><b>{label}</b><small>Role- and trial-scoped</small></button>)}</div><p>{records.pvReport||0} reports generated in this demo. Production reports retain trial, filter, cutoff, requester and audit metadata.</p></article>}
         {active==="etmf"&&<article className="activity-card integrity-panel">{sopSection?<><div className="card-head"><div><h2>SOP / {sopSection}</h2><p>{sopSections.find(section=>section.code===sopSection)?.name}</p></div><div className="folder-actions"><span>{sopDocsFor(sopSection).length} PDF documents</span>{canManageEtmf&&<button onClick={()=>openFilePicker({type:"upload"})}>Upload PDF</button>}</div></div><div className="sop-document-list">{sopDocsFor(sopSection).map(doc=><button key={sopKey(doc)} onClick={()=>readSop(doc)} onContextMenu={event=>openSopMenu(event,doc)}><span>PDF</span><b>{doc.label}</b><small>{doc.source==="uploaded"?"Uploaded to current folder":"Controlled draft · v0.3"}</small></button>)}</div></>:<div className="file-manager-empty"><span className="tree-folder open" aria-hidden="true"/><h2>SOP Document Library</h2><p>Select a folder in the eTMF file manager to display its documents.</p>{canManageEtmf&&<button className="empty-upload" onClick={()=>{setSopSection("ALL");openFilePicker({type:"upload"})}}>Upload PDF to SOP</button>}</div>}</article>}
         {active==="iwrs"&&<article className="activity-card integrity-panel"><div className="card-head"><h2>Site supply integrity</h2><span>Append-only transactions</span></div><div className="integrity-actions">{[["ip","IP Accountability"],["lab","Laboratory Kits Log"],["reconciliation","Inventory Reconciliation"]].map(([id,label])=><button key={id} onClick={()=>setRecords(r=>({...r,[id]:(r[id]||0)+1}))}><b>+ {label}</b><small>{records[id]||0} demo records</small></button>)}</div><p>Receipt, dispensing or assignment, use, return, quarantine, damage, loss and disposition remain separate attributable records.</p></article>}
