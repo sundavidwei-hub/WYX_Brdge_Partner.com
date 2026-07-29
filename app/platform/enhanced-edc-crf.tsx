@@ -73,6 +73,7 @@ const logForms = [
   "Treatment Log",
   "Medication",
   "Oncology Treatment",
+  "Subsequent Therapy",
   "Adverse Event",
   "Non-Drug Therapy",
   "Tumor Assessment",
@@ -103,11 +104,15 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
   const [aeDetail, setAeDetail] = useState({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
   const emptyMedication = { type: "Current", category: "Prescription", atc: "", dose: "", unit: "mg", unitOther: "", frequency: "Once daily", frequencyOther: "", route: "Oral", routeOther: "", start: "", ongoing: "Yes", end: "", indication1: "Treat Medical History", indication1Detail: "", indication2: "None", indication2Detail: "", aeLink: "", mhLink: "", prescriber: "", specialty: "Oncology", prescriptionSite: "Study Site", source: "Commercial", stopReason: "", capturedAt: "Screening", capturedBy: "", capturedDate: "", verified: "No", verifiedDate: "", comments: "", attachment: "" };
   const [medication, setMedication] = useState(emptyMedication);
+  const emptyTherapy = { category: "Systemic Therapy", setting: "Adjuvant", line: "1", regimen: "", agents: "", indication: "", start: "", ongoing: "No", end: "", cycles: "", dose: "", unit: "mg", frequency: "", route: "Intravenous", radiationSite: "", totalDose: "", surgeryProcedure: "", surgerySite: "", bestResponse: "Not evaluated", progressionDate: "", stopReason: "", linkedTumor: "", linkedAe: "", facility: "", treatingPhysician: "", capturedAt: "Screening", verified: "No", verifiedDate: "", document: "", comments: "" };
+  const [therapy, setTherapy] = useState(emptyTherapy);
   const [workflow, setWorkflow] = useState("Draft");
   const [uploadedFile, setUploadedFile] = useState("");
   const kind = formKind(selected.form);
   const isAeForm = selected.form.includes("Adverse Event");
   const isMedicationForm = selected.form.includes("Medication");
+  const isTherapyForm = selected.form.includes("Previous Oncology Treatment") || selected.form.includes("Subsequent Therapy");
+  const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
 
   useEffect(() => {
@@ -116,6 +121,7 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     setDraftTerm("");
     setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
     setMedication(emptyMedication);
+    setTherapy(emptyTherapy);
     setWorkflow("Draft");
     setUploadedFile("");
   }, [selected.site, selected.subject, selected.visit, selected.form]);
@@ -157,6 +163,27 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "";
     return `${Math.floor((end - start) / 86400000) + 1} days`;
   }, [medication.start, medication.end, medication.ongoing]);
+
+  const addTherapy = () => {
+    const term = therapy.regimen || therapy.surgeryProcedure || `${therapy.category} - ${therapy.indication}`;
+    if (!term.trim() || !therapy.start) return;
+    setRecords(current => [
+      ...current,
+      {
+        id: current.length + 1,
+        term,
+        status: therapy.ongoing === "Yes" ? "Ongoing" : "Completed",
+        grade: therapy.category,
+        onset: therapy.start,
+        serious: "No",
+        relationship: therapy.setting,
+        action: therapy.line ? `Line ${therapy.line}` : therapy.route,
+        outcome: therapy.bestResponse,
+        comment: therapy.comments,
+      },
+    ]);
+    setTherapy(emptyTherapy);
+  };
 
   const warningFor = (row: RangeDefinition) => {
     const raw = values[row.label];
@@ -226,9 +253,55 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
         <section className="enhanced-card">
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            <button onClick={isMedicationForm ? addMedication : addRecord}>+ Add {isMedicationForm ? "Medication" : "New"}</button>
+            <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>
           </div>
-          {isMedicationForm ? <div className="medication-form">
+          {isTherapyForm ? <div className="therapy-form">
+            <fieldset><legend>A. {therapyPhase} Identification</legend>
+              <label>Therapy Category *<select value={therapy.category} onChange={event => setTherapy(current => ({...current,category:event.target.value}))}><option>Systemic Therapy</option><option>Surgery</option><option>Radiotherapy</option><option>Locoregional Therapy</option><option>Cell Therapy</option><option>Other</option></select></label>
+              <label>Treatment Setting<select value={therapy.setting} onChange={event => setTherapy(current => ({...current,setting:event.target.value}))}><option>Neoadjuvant</option><option>Adjuvant</option><option>Definitive</option><option>Maintenance</option><option>Palliative</option><option>Salvage</option><option>Other</option></select></label>
+              <label>Line of Therapy<input type="number" min="1" value={therapy.line} onChange={event => setTherapy(current => ({...current,line:event.target.value}))} /></label>
+              <label>Indication / Cancer Type<input value={therapy.indication} onChange={event => setTherapy(current => ({...current,indication:event.target.value}))} /></label>
+            </fieldset>
+            {therapy.category === "Systemic Therapy" || therapy.category === "Cell Therapy" ? <fieldset><legend>B. Regimen and Administration</legend>
+              <label>Regimen Name *<input value={therapy.regimen} onChange={event => setTherapy(current => ({...current,regimen:event.target.value}))} /></label>
+              <label>Agents / Components<textarea value={therapy.agents} onChange={event => setTherapy(current => ({...current,agents:event.target.value}))} placeholder="List all drugs, biologics or cell products" /></label>
+              <label>Dose<input value={therapy.dose} onChange={event => setTherapy(current => ({...current,dose:event.target.value}))} /></label>
+              <label>Dose Unit<select value={therapy.unit} onChange={event => setTherapy(current => ({...current,unit:event.target.value}))}><option>mg</option><option>mg/m²</option><option>g</option><option>IU</option><option>cells</option><option>Other</option></select></label>
+              <label>Frequency / Schedule<input value={therapy.frequency} onChange={event => setTherapy(current => ({...current,frequency:event.target.value}))} /></label>
+              <label>Route<select value={therapy.route} onChange={event => setTherapy(current => ({...current,route:event.target.value}))}><option>Intravenous</option><option>Oral</option><option>Subcutaneous</option><option>Intratumoral</option><option>Other</option></select></label>
+              <label>Number of Cycles<input type="number" min="0" value={therapy.cycles} onChange={event => setTherapy(current => ({...current,cycles:event.target.value}))} /></label>
+            </fieldset> : null}
+            {therapy.category === "Radiotherapy" && <fieldset><legend>B. Radiotherapy Details</legend>
+              <label>Anatomical Site<input value={therapy.radiationSite} onChange={event => setTherapy(current => ({...current,radiationSite:event.target.value}))} /></label>
+              <label>Total Dose / Fractions<input value={therapy.totalDose} onChange={event => setTherapy(current => ({...current,totalDose:event.target.value}))} placeholder="e.g. 50 Gy / 25 fractions" /></label>
+            </fieldset>}
+            {(therapy.category === "Surgery" || therapy.category === "Locoregional Therapy") && <fieldset><legend>B. Procedure Details</legend>
+              <label>Procedure Name *<input value={therapy.surgeryProcedure} onChange={event => setTherapy(current => ({...current,surgeryProcedure:event.target.value}))} /></label>
+              <label>Procedure / Tumor Site<input value={therapy.surgerySite} onChange={event => setTherapy(current => ({...current,surgerySite:event.target.value}))} /></label>
+            </fieldset>}
+            <fieldset><legend>C. Timing and Treatment Status</legend>
+              <label>Start Date *<input type="date" value={therapy.start} onChange={event => setTherapy(current => ({...current,start:event.target.value}))} /></label>
+              <label>Ongoing?<select value={therapy.ongoing} onChange={event => setTherapy(current => ({...current,ongoing:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              {therapy.ongoing === "No" && <label>End Date<input type="date" value={therapy.end} onChange={event => setTherapy(current => ({...current,end:event.target.value}))} /></label>}
+              {therapy.ongoing === "No" && <label>Reason Stopped<select value={therapy.stopReason} onChange={event => setTherapy(current => ({...current,stopReason:event.target.value}))}><option value="">Select</option><option>Completed Planned Therapy</option><option>Disease Progression</option><option>Adverse Event</option><option>Lack of Efficacy</option><option>Subject Decision</option><option>Physician Decision</option><option>Other</option></select></label>}
+            </fieldset>
+            <fieldset><legend>D. Response and Record Links</legend>
+              <label>Best Response<select value={therapy.bestResponse} onChange={event => setTherapy(current => ({...current,bestResponse:event.target.value}))}><option>Not evaluated</option><option>Complete Response</option><option>Partial Response</option><option>Stable Disease</option><option>Progressive Disease</option><option>Not Evaluable</option></select></label>
+              {therapy.bestResponse === "Progressive Disease" && <label>Progression Date<input type="date" value={therapy.progressionDate} onChange={event => setTherapy(current => ({...current,progressionDate:event.target.value}))} /></label>}
+              <label>Link to Tumor Assessment<select value={therapy.linkedTumor} onChange={event => setTherapy(current => ({...current,linkedTumor:event.target.value}))}><option value="">Select assessment</option><option>TUM-001</option><option>TUM-002</option></select></label>
+              <label>Link to Related AE<select value={therapy.linkedAe} onChange={event => setTherapy(current => ({...current,linkedAe:event.target.value}))}><option value="">None</option><option>AE-001</option><option>AE-002</option></select></label>
+            </fieldset>
+            <fieldset><legend>E. Provider, Verification and Documents</legend>
+              <label>Treating Facility<input value={therapy.facility} onChange={event => setTherapy(current => ({...current,facility:event.target.value}))} /></label>
+              <label>Treating Physician<input value={therapy.treatingPhysician} onChange={event => setTherapy(current => ({...current,treatingPhysician:event.target.value}))} /></label>
+              <label>Captured At<select value={therapy.capturedAt} onChange={event => setTherapy(current => ({...current,capturedAt:event.target.value}))}><option>Screening</option><option>On-Treatment</option><option>End of Treatment</option><option>Follow-up</option><option>Survival Follow-up</option><option>Unscheduled Visit</option></select></label>
+              <label>Source Verified?<select value={therapy.verified} onChange={event => setTherapy(current => ({...current,verified:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              {therapy.verified === "Yes" && <label>Verification Date<input type="date" value={therapy.verifiedDate} onChange={event => setTherapy(current => ({...current,verifiedDate:event.target.value}))} /></label>}
+              <label>Supporting Document<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={event => setTherapy(current => ({...current,document:event.target.files?.[0]?.name || ""}))} /></label>
+              <label className="therapy-wide">Comments<textarea value={therapy.comments} onChange={event => setTherapy(current => ({...current,comments:event.target.value}))} /></label>
+            </fieldset>
+            <button className="submit-review therapy-save" onClick={addTherapy}>Save {therapyPhase} Record</button>
+          </div> : isMedicationForm ? <div className="medication-form">
             <fieldset><legend>A. Medication Identification</legend>
               <label>Medication Name *<input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} maxLength={200} /></label>
               <label>Medication Type *<select value={medication.type} onChange={event => setMedication(current => ({...current,type:event.target.value}))}><option>Prior</option><option>Current</option></select></label>
@@ -294,7 +367,7 @@ export default function EnhancedEdcCrf({ selected, trial, role }: Props) {
               <button onClick={addRecord}>Add record</button>
             </div>}
           <div className="log-table">
-            <div><b>#</b><b>{isMedicationForm ? "Medication" : "Term"}</b><b>{isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
+            <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
             {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}{isMedicationForm && <small>{record.relationship} · {record.action} · {record.outcome}</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
           </div>

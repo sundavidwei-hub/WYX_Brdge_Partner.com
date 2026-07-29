@@ -26,6 +26,8 @@ const standardVisits: EdcVisitGroup[] = [
       "Medication Log",
       "Adverse Event Log",
       "Non-Drug Therapy Log",
+      "Previous Oncology Treatment Log",
+      "Subsequent Therapy Log",
       "Tumor Assessment Log",
     ],
   },
@@ -80,6 +82,7 @@ const ealProtocolVisits: EdcVisitGroup[] = [
       "Serious Adverse Event Details",
       "Non-Drug Therapy Log",
       "Tumor Assessment Log",
+      "Subsequent Therapy Log",
     ],
   },
   {
