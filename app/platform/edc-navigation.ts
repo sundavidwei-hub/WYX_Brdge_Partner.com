@@ -49,7 +49,6 @@ const ealRoutineForms = [
   "Urinalysis / Stool Routine",
   "Lab Report Upload & Verification",
   "12-Lead ECG",
-  "Adverse Event Review",
   "Concomitant Medication Review",
 ];
 
