@@ -10,6 +10,13 @@ type SelectedEdc = {
   form: string;
 };
 
+export type ScreeningRecord = {
+  demographics: { initials: string; birthDate: string; sex: string; race: string; ethnicity: string };
+  criteriaAnswers: Record<number, "Yes" | "No">;
+  criteriaComments: Record<number, string>;
+  medicalComment: string;
+};
+
 type Props = {
   selected: SelectedEdc;
   trial: string;
@@ -17,6 +24,8 @@ type Props = {
   initialWorkflow?: string;
   onWorkflowChange?: (workflow: string) => void;
   onEligibilityApproved?: () => void;
+  screeningRecord?: ScreeningRecord;
+  onScreeningSave?: (record: ScreeningRecord) => void;
 };
 
 type RangeDefinition = {
@@ -119,7 +128,7 @@ const isEligibility = (selected: SelectedEdc) =>
 
 const isLog = (form: string) => logForms.some(label => form.includes(label));
 
-export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved }: Props) {
+export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [records, setRecords] = useState<Array<{ id: number; term: string; status: string; grade: string; onset: string; serious: string; relationship: string; action: string; outcome: string; comment: string }>>([]);
   const [draftTerm, setDraftTerm] = useState("");
@@ -162,17 +171,18 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setNonTargetLesions([]);
     setNewLesions([]);
     setWorkflow(initialWorkflow);
-    setDemographics({ initials: "", birthDate: "", sex: "", race: "", ethnicity: "" });
-    setCriteriaAnswers({});
-    setCriteriaComments({});
-    setMedicalComment("");
+    setDemographics(screeningRecord?.demographics || { initials: "", birthDate: "", sex: "", race: "", ethnicity: "" });
+    setCriteriaAnswers(screeningRecord?.criteriaAnswers || {});
+    setCriteriaComments(screeningRecord?.criteriaComments || {});
+    setMedicalComment(screeningRecord?.medicalComment || "");
     setUploadedFile("");
-  }, [selected.site, selected.subject, selected.visit, selected.form, initialWorkflow]);
+  }, [selected.site, selected.subject, selected.visit, selected.form, initialWorkflow, screeningRecord]);
 
   const changeWorkflow = (next: string) => {
     setWorkflow(next);
     onWorkflowChange?.(next);
   };
+  const saveScreening = (comment = medicalComment) => onScreeningSave?.({ demographics, criteriaAnswers, criteriaComments, medicalComment: comment });
 
   const addRecord = () => {
     if (!draftTerm.trim()) return;
@@ -525,8 +535,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           </label>
           <div className="eligibility-actions">
             {role === "medical"
-              ? <><label className="medical-review-comment">Medical Monitor Comment<textarea value={medicalComment} onChange={event => setMedicalComment(event.target.value)} placeholder="Review comment, clarification, or approval rationale" /></label><button onClick={() => changeWorkflow("In Review")}>Start Review</button><button className="approve" disabled={workflow !== "Pending Review" && workflow !== "In Review"} onClick={() => { changeWorkflow("Approved"); onEligibilityApproved?.(); }}>Confirm Eligible and Enroll</button><button onClick={() => changeWorkflow("Information Requested")}>Write Query / Request Information</button></>
-              : <><span className={`completion-state ${screeningComplete ? "complete" : ""}`}>{screeningComplete ? "All required screening fields complete" : "Complete all demographics and Yes/No answers to submit"}</span><button className="submit-review" disabled={!screeningComplete} onClick={() => changeWorkflow("Pending Review")}>Done — Submit for Medical Monitor Review</button></>}
+              ? <><label className="medical-review-comment">Medical Monitor Comment<textarea value={medicalComment} onChange={event => setMedicalComment(event.target.value)} placeholder="Review comment, clarification, or approval rationale" /></label><button onClick={() => { saveScreening(); changeWorkflow("In Review"); }}>Start Review</button><button className="approve" disabled={workflow !== "Pending Review" && workflow !== "In Review"} onClick={() => { saveScreening(); changeWorkflow("Approved"); onEligibilityApproved?.(); }}>Confirm Eligible and Enroll</button><button onClick={() => { saveScreening(); changeWorkflow("Information Requested"); }}>Write Query / Request Information</button></>
+              : <><span className={`completion-state ${screeningComplete ? "complete" : ""}`}>{screeningComplete ? "All required screening fields complete" : "Complete all demographics and Yes/No answers to submit"}</span><button className="submit-review" disabled={!screeningComplete} onClick={() => { saveScreening(); changeWorkflow("Pending Review"); }}>Done — Submit for Medical Monitor Review</button></>}
           </div>
         </section>
       )}
