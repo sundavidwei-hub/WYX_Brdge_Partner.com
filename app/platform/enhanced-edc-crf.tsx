@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import LymphomaAssessment from "./lymphoma-assessment";
+import { PhysicalExamForm, VisitCompletionWorkflow } from "./master-edc-workflow";
 
 type SelectedEdc = {
   site: string;
@@ -26,6 +27,10 @@ type Props = {
   onEligibilityApproved?: () => void;
   screeningRecord?: ScreeningRecord;
   onScreeningSave?: (record: ScreeningRecord) => void;
+  availableVisits?: string[];
+  onOpenVisit?: (visit: string) => void;
+  onCreateUnscheduled?: (date: string, reason: string, assessments: string[]) => void;
+  onDiscontinue?: (reason: string) => void;
 };
 
 type RangeDefinition = {
@@ -63,24 +68,38 @@ const ranges: Record<string, RangeDefinition[]> = {
   ],
   hematology: [
     { label: "HGB", unit: "g/dL", low: 11.5, high: 17.5 },
+    { label: "RBC", unit: "x10⁶/µL", low: 4.2, high: 5.8 },
+    { label: "HCT", unit: "%", low: 35, high: 50 },
     { label: "WBC", unit: "x10³/µL", low: 3.5, high: 10.5 },
     { label: "ANC", unit: "x10³/µL", low: 1.5, high: 8 },
-    { label: "Platelets", unit: "x10³/µL", low: 150, high: 400 },
-    { label: "RBC", unit: "x10⁶/µL", low: 4.2, high: 5.8 },
     { label: "Lymphocytes", unit: "x10³/µL", low: 1, high: 4.8 },
-    { label: "HCT", unit: "%", low: 35, high: 50 },
+    { label: "Platelets", unit: "x10³/µL", low: 150, high: 400 },
+    { label: "Monocytes", unit: "x10³/µL", low: .1, high: .8 },
+    { label: "Eosinophils", unit: "x10³/µL", low: .02, high: .5 },
+    { label: "Basophils", unit: "x10³/µL", low: .01, high: .1 },
   ],
   chemistry: [
     { label: "Creatinine", unit: "mg/dL", low: 0.6, high: 1.2 },
     { label: "BUN", unit: "mg/dL", low: 7, high: 20 },
+    { label: "Bicarbonate", unit: "mmol/L", low: 22, high: 28 },
+    { label: "Total CO2", unit: "mmol/L", low: 22, high: 28 },
+    { label: "Urea", unit: "mg/dL", low: 7, high: 20 },
+    { label: "Total Protein", unit: "g/dL", low: 6, high: 8 },
+    { label: "Albumin", unit: "g/dL", low: 3.5, high: 5 },
+    { label: "Direct Bilirubin", unit: "mg/dL", low: 0, high: .4 },
     { label: "Total Bilirubin", unit: "mg/dL", low: 0.1, high: 1.2 },
+    { label: "ALP", unit: "U/L", low: 30, high: 120 },
+    { label: "LDH", unit: "U/L", low: 100, high: 200 },
     { label: "AST", unit: "U/L", low: 10, high: 40 },
     { label: "ALT", unit: "U/L", low: 10, high: 40 },
-    { label: "ALP", unit: "U/L", low: 30, high: 120 },
-    { label: "Albumin", unit: "g/dL", low: 3.5, high: 5 },
+    { label: "Total Cholesterol", unit: "mg/dL", low: 0, high: 200 },
+    { label: "Glucose", unit: "mg/dL", low: 70, high: 100 },
     { label: "Sodium", unit: "mmol/L", low: 136, high: 145 },
     { label: "Potassium", unit: "mmol/L", low: 3.5, high: 5 },
+    { label: "Chloride", unit: "mmol/L", low: 98, high: 106 },
     { label: "Calcium", unit: "mg/dL", low: 8.5, high: 10.5 },
+    { label: "Phosphorus", unit: "mg/dL", low: 2.5, high: 4.5 },
+    { label: "Magnesium", unit: "mg/dL", low: 1.8, high: 2.5 },
   ],
   coagulation: [
     { label: "INR", unit: "", low: 0.8, high: 1.2 },
@@ -128,7 +147,7 @@ const isEligibility = (selected: SelectedEdc) =>
 
 const isLog = (form: string) => logForms.some(label => form.includes(label));
 
-export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave }: Props) {
+export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave, availableVisits = [], onOpenVisit, onCreateUnscheduled, onDiscontinue }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [records, setRecords] = useState<Array<{ id: number; term: string; status: string; grade: string; onset: string; serious: string; relationship: string; action: string; outcome: string; comment: string }>>([]);
   const [draftTerm, setDraftTerm] = useState("");
@@ -150,17 +169,20 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const [criteriaComments, setCriteriaComments] = useState<Record<number, string>>({});
   const [medicalComment, setMedicalComment] = useState("");
   const [uploadedFile, setUploadedFile] = useState("");
+  const [labContext,setLabContext]=useState({age:"",weight:"",sex:"Male"});
   const kind = formKind(selected.form);
   const isAeForm = selected.form.includes("Adverse Event");
   const isMedicationForm = selected.form.includes("Medication");
   const isTherapyForm = selected.form.includes("Previous Oncology Treatment") || selected.form.includes("Subsequent Therapy");
   const isTumorForm = selected.form.includes("Tumor Assessment");
   const isLymphomaForm = selected.form.includes("Lymphoma Assessment");
+  const isPhysicalExamForm = selected.form.includes("Physical Examination") || selected.form.includes("ECOG Performance");
   const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
 
   useEffect(() => {
-    setValues({});
+    const storedHeight=typeof window!=="undefined"?window.localStorage.getItem(`wyx-height/${trial}/${selected.subject}`)||"":"";
+    setValues(storedHeight?{Height:storedHeight}:{});
     setRecords([]);
     setDraftTerm("");
     setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
@@ -176,7 +198,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setCriteriaComments(screeningRecord?.criteriaComments || {});
     setMedicalComment(screeningRecord?.medicalComment || "");
     setUploadedFile("");
-  }, [selected.site, selected.subject, selected.visit, selected.form, initialWorkflow, screeningRecord]);
+    setLabContext({age:"",weight:"",sex:"Male"});
+  }, [selected.site, selected.subject, selected.visit, selected.form, trial, initialWorkflow, screeningRecord]);
 
   const changeWorkflow = (next: string) => {
     setWorkflow(next);
@@ -289,6 +312,30 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     }
     return "";
   };
+  const ctcaeGradeFor = (label:string, raw:string) => {
+    const value=Number(raw);
+    if(!raw||Number.isNaN(value))return "—";
+    if(label==="HGB")return value<6.5?"4":value<8?"3":value<10?"2":value<11.5?"1":"0";
+    if(label==="WBC")return value<1?"4":value<2?"3":value<3?"2":value<3.5?"1":"0";
+    if(label==="ANC")return value<.5?"4":value<.8?"3":value<1.2?"2":value<1.5?"1":"0";
+    if(label==="Platelets")return value<25?"4":value<50?"3":value<75?"2":value<150?"1":"0";
+    if(["Creatinine","Total Bilirubin"].includes(label))return value>6?"4":value>3?"3":value>1.5?"2":value>1.2?"1":"0";
+    if(["AST","ALT"].includes(label))return value>400?"4":value>200?"3":value>80?"2":value>40?"1":"0";
+    if(label==="ALP")return value>800?"4":value>400?"3":value>240?"2":value>120?"1":"0";
+    if(label==="Sodium")return value<120?"4":value<125?"3":value<130?"2":value<136?"1":"0";
+    if(label==="Potassium")return value<2.5?"3":value<3?"2":value<3.5?"1":"0";
+    if(label==="Calcium")return value<6?"3":value<7?"2":value<8.5?"1":"0";
+    return warningFor({label,unit:"",low:ranges[kind]?.find(row=>row.label===label)?.low,high:ranges[kind]?.find(row=>row.label===label)?.high})?"N/A":"0";
+  };
+  const creatinineClearance=useMemo(()=>{
+    const age=Number(labContext.age),weight=Number(labContext.weight),creatinine=Number(values.Creatinine);
+    if(!age||!weight||!creatinine)return "";
+    return (((140-age)*weight)/(72*creatinine)*(labContext.sex==="Female"?.85:1)).toFixed(1);
+  },[labContext,values.Creatinine]);
+  const bmi=useMemo(()=>{
+    const height=Number(values.Height),weight=Number(values.Weight);
+    return height&&weight?(weight/((height/100)**2)).toFixed(1):"";
+  },[values.Height,values.Weight]);
 
   const criteria = trial === "EAL-HCC-001"
     ? [
@@ -324,27 +371,37 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
       {rangeRows.length > 0 && (
         <section className="enhanced-card">
           <div className="card-head">
-            <div><h2>Validated clinical measurements</h2><p>Normal ranges are preloaded and checked as values are entered.</p></div>
+            <div><h2>{kind==="vital"?"Vital Signs":kind==="hematology"?"CBC / Hematology":kind==="chemistry"?"Serum Chemistry":kind==="coagulation"?"Coagulation":"Validated clinical measurements"}</h2><p>Normal ranges are preloaded. Key laboratory parameters are automatically graded using the configured CTCAE v5.0 thresholds.</p></div>
             <label className="upload-control">Upload Lab Report
               <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={event => setUploadedFile(event.target.files?.[0]?.name || "")} />
             </label>
           </div>
+          <div className="master-form-grid">
+            <label>Assessment Performed?<select><option>Yes</option><option>No</option></select></label><label>Assessment / Collection Date *<input type="date"/></label>
+            {kind==="vital"&&<><label>Height (cm) {selected.visit.toLowerCase().includes("screen")?"*":"— carried from screening"}<input type="number" value={values.Height||""} onChange={event=>{const height=event.target.value;setValues(current=>({...current,Height:height}));window.localStorage.setItem(`wyx-height/${trial}/${selected.subject}`,height);}} readOnly={!selected.visit.toLowerCase().includes("screen")} placeholder={!selected.visit.toLowerCase().includes("screen")?"Screening height":""}/></label><label>Weight (kg) *<input type="number" value={values.Weight||""} onChange={event=>setValues(current=>({...current,Weight:event.target.value}))}/></label><label>BMI (kg/m²) — auto-calculated<input value={bmi} readOnly className={bmi&&(Number(bmi)<18.5||Number(bmi)>30)?"calculated-warning":""}/></label></>}
+            {kind==="chemistry"&&<><label>Age<input type="number" value={labContext.age} onChange={event=>setLabContext(current=>({...current,age:event.target.value}))}/></label><label>Current Weight (kg)<input type="number" value={labContext.weight} onChange={event=>setLabContext(current=>({...current,weight:event.target.value}))}/></label><label>Sex<select value={labContext.sex} onChange={event=>setLabContext(current=>({...current,sex:event.target.value}))}><option>Male</option><option>Female</option></select></label><label>Creatinine Clearance (mL/min) — Cockcroft-Gault<input value={creatinineClearance} readOnly/></label></>}
+          </div>
           {uploadedFile && <p className="upload-preview">Attached source: <b>{uploadedFile}</b> · ready for preview and version tracking</p>}
           <div className="range-table">
-            <div className="range-header"><b>Parameter</b><b>Normal range</b><b>Value</b><b>Validation</b></div>
+            <div className="range-header"><b>Parameter</b><b>Normal range</b><b>Value</b><b>CTCAE Grade</b><b>Validation</b></div>
             {rangeRows.map(row => {
-              const warning = warningFor(row);
+              const rawValue=row.label==="BMI"?bmi:(values[row.label]||"");
+              const warning = row.label==="BMI"?(rawValue&&(Number(rawValue)<18.5||Number(rawValue)>30)?"Outside normal range - verify and comment":""):warningFor(row);
               return <div className={`range-row ${warning ? "warn" : ""}`} key={row.label}>
                 <span><b>{row.label}</b><small>{row.unit}</small></span>
                 <span>{row.low ?? "–"} to {row.high ?? "–"}</span>
-                <input type="number" step="any" value={values[row.label] || ""} onChange={event => setValues(current => ({ ...current, [row.label]: event.target.value }))} />
-                <span className="range-result">{warning || (values[row.label] ? "Within range" : "Awaiting value")}</span>
+                <input type="number" step="any" value={rawValue} readOnly={row.label==="BMI"} onChange={event => setValues(current => ({ ...current, [row.label]: event.target.value }))} />
+                <span className={`grade grade-${ctcaeGradeFor(row.label,rawValue)}`}>{kind==="hematology"||kind==="chemistry"?ctcaeGradeFor(row.label,rawValue):"N/A"}</span>
+                <span className="range-result">{warning || (rawValue ? "Within range" : "Awaiting value")}</span>
               </div>;
             })}
           </div>
           <label className="clinical-comment">Clinical comment<textarea placeholder="Required when a clinically significant abnormality is confirmed" /></label>
+          <footer><button>Save</button><button>Re-measure</button><button>Report Abnormality as AE</button><button>Verify Against Upload</button><button>Export</button></footer>
         </section>
       )}
+
+      {isPhysicalExamForm&&<PhysicalExamForm/>}
 
       {isLog(selected.form) && (
         <section className="enhanced-card">
@@ -541,7 +598,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
         </section>
       )}
 
-      {!rangeRows.length && !isLog(selected.form) && !isEligibility(selected) && (
+      {!rangeRows.length && !isLog(selected.form) && !isEligibility(selected) && !isPhysicalExamForm && (
         <section className="enhanced-card standard-crf">
           <h2>Protocol CRF</h2>
           <label>Assessment performed?<select><option>Yes</option><option>No</option><option>Not applicable</option></select></label>
@@ -552,6 +609,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           <footer><button>Save Draft</button><button className="submit-review">Submit</button><button>Open Query</button></footer>
         </section>
       )}
+      {!isEligibility(selected)&&selected.visit!=="Subject-Level Logs"&&(role==="crc"||role==="admin")&&availableVisits.length>0&&onOpenVisit&&onCreateUnscheduled&&onDiscontinue&&<VisitCompletionWorkflow subject={selected.subject} currentVisit={selected.visit} availableVisits={availableVisits} onOpenVisit={onOpenVisit} onCreateUnscheduled={onCreateUnscheduled} onDiscontinue={onDiscontinue}/>}
     </article>
   );
 }
