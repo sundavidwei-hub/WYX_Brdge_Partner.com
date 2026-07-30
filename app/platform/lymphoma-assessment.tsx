@@ -23,7 +23,7 @@ type OtherLesion = {
   deauville: number;
 };
 
-export default function LymphomaAssessment() {
+export default function LymphomaAssessment({editable=true}:{editable?:boolean}) {
   const [meta, setMeta] = useState({ performed: "Yes", reason: "", date: "", timepoint: "Screening / Baseline", modality: "PET/CT", version: "2016", overallDeauville: "3", baselineSpd: "", nadirSpd: "", pdAction: "Continue Treatment", comments: "" });
   const [lesions, setLesions] = useState<LymphomaLesion[]>([]);
   const [nonTargets, setNonTargets] = useState<OtherLesion[]>([]);
@@ -92,7 +92,7 @@ export default function LymphomaAssessment() {
       <label>Lesion Status<select value={draft.status} onChange={event => setDraft(current => ({...current,status:event.target.value}))}><option>Present and Measurable</option><option>Present but Not Measurable</option><option>Absent</option><option>Not Evaluable</option></select></label>
       <button onClick={addTarget} disabled={lesions.length >= 6}>+ Add Target Lesion</button>
       {draft.longAxis && Number(draft.longAxis) < (draft.type === "Nodal" ? 15 : 10) && <p className="form-query">Measurement query: a target {draft.type.toLowerCase()} lesion should have a long diameter of at least {draft.type === "Nodal" ? "15" : "10"} mm.</p>}
-      <div className="lesion-list lymphoma-wide">{lesions.length === 0 ? <p>No lymphoma target lesions entered.</p> : lesions.map(lesion => <div key={lesion.id}><b>LYM-{lesion.id}</b><span>{lesion.type} · {lesion.site} · {lesion.description}</span><span>{lesion.longAxis} × {lesion.shortAxis} = {lesion.longAxis * lesion.shortAxis} mm² · DS {lesion.deauville}</span><button onClick={() => setLesions(current => current.filter(item => item.id !== lesion.id))}>Delete</button></div>)}</div>
+      <div className="lesion-list lymphoma-wide">{lesions.length === 0 ? <p>No lymphoma target lesions entered.</p> : lesions.map(lesion => <div key={lesion.id}><b>LYM-{lesion.id}</b><span>{lesion.type} · {lesion.site} · {lesion.description}</span><span>{lesion.longAxis} × {lesion.shortAxis} = {lesion.longAxis * lesion.shortAxis} mm² · DS {lesion.deauville}</span>{editable&&<button onClick={() => setLesions(current => current.filter(item => item.id !== lesion.id))}>Delete</button>}</div>)}</div>
     </fieldset>
 
     <fieldset><legend>C. Non-Target and New Lesions</legend>
@@ -103,7 +103,7 @@ export default function LymphomaAssessment() {
       {other.type === "Non-Target" && <label>Status<select value={other.status} onChange={event => setOther(current => ({...current,status:event.target.value}))}><option>Present</option><option>Absent</option><option>Unequivocal Progression</option><option>Not Evaluable</option></select></label>}
       <label>Deauville Score<select value={other.deauville} onChange={event => setOther(current => ({...current,deauville:event.target.value}))}>{[1,2,3,4,5].map(item => <option key={item}>{item}</option>)}</select></label>
       <button onClick={addOther}>+ Add {other.type} Lesion</button>
-      <div className="lesion-list lymphoma-wide">{nonTargets.map(item => <div key={`nt-${item.id}`}><b>NT-{item.id}</b><span>{item.type} · {item.site} · {item.description}</span><span>{item.status} · DS {item.deauville}</span><button onClick={() => setNonTargets(current => current.filter(row => row.id !== item.id))}>Delete</button></div>)}{newLesions.map(item => <div className="new-lesion" key={`new-${item.id}`}><b>NEW-{item.id}</b><span>{item.type} · {item.site} · {item.description}</span><span>Automatic PD trigger</span><button onClick={() => setNewLesions(current => current.filter(row => row.id !== item.id))}>Delete</button></div>)}</div>
+      <div className="lesion-list lymphoma-wide">{nonTargets.map(item => <div key={`nt-${item.id}`}><b>NT-{item.id}</b><span>{item.type} · {item.site} · {item.description}</span><span>{item.status} · DS {item.deauville}</span>{editable&&<button onClick={() => setNonTargets(current => current.filter(row => row.id !== item.id))}>Delete</button>}</div>)}{newLesions.map(item => <div className="new-lesion" key={`new-${item.id}`}><b>NEW-{item.id}</b><span>{item.type} · {item.site} · {item.description}</span><span>Automatic PD trigger</span>{editable&&<button onClick={() => setNewLesions(current => current.filter(row => row.id !== item.id))}>Delete</button>}</div>)}</div>
     </fieldset>
 
     <fieldset><legend>D. Bone Marrow Assessment</legend>
