@@ -167,6 +167,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const [records, setRecords] = useState<LogRecord[]>([]);
   const [reviewDrafts,setReviewDrafts]=useState<Record<number,string>>({});
   const [logSavedAt,setLogSavedAt]=useState("");
+  const [aeEditorOpen,setAeEditorOpen]=useState(false);
+  const [aeValidationMessage,setAeValidationMessage]=useState("");
   const [draftTerm, setDraftTerm] = useState("");
   const [draftGrade, setDraftGrade] = useState("1");
   const emptyAeDetail = { onset: "", ongoing: "Yes", resolution: "", infusionReaction:"No", immuneRelated:"No", worstGradeDate:"", serious: "No", saeTypes:[] as string[], relationship: "Not related", action: "None", otherActions:"None", outcome: "Ongoing", sequelae:"", comment: "", hospitalization: "No", hospitalName:"", admissionDate:"", dischargeDate:"", hospitalizationReason:"", lifeThreatening: "No", disability:"No", congenital:"No", death: "No", deathDate:"", deathCause:"", autopsy:"No", autopsyFindings:"", otherSerious:"", expectedness:"Expected", susar:"No", awarenessDateTime:"", reporterName:"", reporterRole:"CRC", narrative:"", followUpRequired:"No", followUpDate:"", pvSyncStatus:"Not synchronized" };
@@ -210,6 +212,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     } catch {setRecords([]);setLogSavedAt("");}
     setReviewDrafts({});
     setDraftTerm("");
+    setAeEditorOpen(false);
+    setAeValidationMessage("");
     setAeDetail(emptyAeDetail);
     setMedication(emptyMedication);
     setTherapy(emptyTherapy);
@@ -253,7 +257,18 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setDraftTerm("");
   };
   const saveAeRecord = () => {
-    if (!draftTerm.trim() || !aeDetail.onset || !aeDetail.worstGradeDate || (aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))) return;
+    const missing = [
+      !draftTerm.trim() && "AE term",
+      !aeDetail.onset && "onset date",
+      !aeDetail.worstGradeDate && "date of worst grade",
+      aeDetail.serious==="Yes"&&!aeDetail.saeTypes.length && "seriousness criterion",
+      aeDetail.serious==="Yes"&&!aeDetail.awarenessDateTime && "awareness date/time",
+      aeDetail.serious==="Yes"&&!aeDetail.narrative && "SAE narrative",
+    ].filter(Boolean);
+    if (missing.length) {
+      setAeValidationMessage(`Complete required field${missing.length===1?"":"s"}: ${missing.join(", ")}.`);
+      return;
+    }
     const next = [
       ...records,
       { id: Math.max(0, ...records.map(record => record.id)) + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
@@ -263,6 +278,15 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setDraftTerm("");
     setDraftGrade("1");
     setAeDetail(emptyAeDetail);
+    setAeValidationMessage("");
+    setAeEditorOpen(false);
+  };
+  const startNewAe = () => {
+    setDraftTerm("");
+    setDraftGrade("1");
+    setAeDetail(emptyAeDetail);
+    setAeValidationMessage("");
+    setAeEditorOpen(true);
   };
   const deleteRecord = (recordId: number) => {
     const next = records.filter(record => record.id !== recordId);
@@ -461,7 +485,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
         <section className={`enhanced-card ${canEditLog?"":"review-only"}`}>
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            {!isTumorForm && !isLymphomaForm && canEditLog && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
+            {!isTumorForm && !isLymphomaForm && canEditLog && <button type="button" onClick={isAeForm ? startNewAe : isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
           </div>
           {!canEditLog&&<p className="read-only-notice">Review mode: records are read-only. You may add a review comment or query below each saved record.</p>}
           {isLymphomaForm ? <LymphomaAssessment/> : isTumorForm ? <div className="tumor-form">
@@ -588,7 +612,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
               <label className="med-wide">Comments<textarea value={medication.comments} onChange={event => setMedication(current => ({...current,comments:event.target.value}))} maxLength={1999} /></label>
             </fieldset>
             <button className="submit-review medication-save" onClick={addMedication}>Save Medication to Subject Log</button>
-          </div> : isAeForm ? <div className="ae-detail-grid">
+          </div> : isAeForm && aeEditorOpen ? <div className="ae-detail-grid">
             <label>AE term<input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Enter MedDRA-compatible event term" /></label>
             <label>Onset date<input type="date" value={aeDetail.onset} onChange={event => setAeDetail(current => ({...current,onset:event.target.value}))} /></label>
             <label>CTCAE grade<select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option></select></label>
@@ -624,12 +648,17 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
               <label className="sae-narrative">SAE Narrative *<textarea value={aeDetail.narrative} onChange={event=>setAeDetail(current=>({...current,narrative:event.target.value}))} placeholder="Clinical course, seriousness criteria, treatment, outcome, causality, expectedness and follow-up plan"/></label>
               <p className="pv-sync-note">PV synchronization: SAE and SUSAR/SUSAE records synchronize to the subject safety case after the log is saved. Non-serious AEs remain in EDC.</p>
             </fieldset>}
-            <button className="submit-review ae-wide" disabled={!draftTerm.trim()||!aeDetail.onset||!aeDetail.worstGradeDate||(aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))} onClick={saveAeRecord}>Save</button>
-          </div> : <div className="log-entry">
+            <div className="ae-save-bar ae-wide">
+              {aeValidationMessage&&<p role="alert">{aeValidationMessage}</p>}
+              <span>Save adds this AE to the subject list immediately.</span>
+              <button type="button" onClick={()=>{setAeEditorOpen(false);setAeValidationMessage("");}}>Cancel</button>
+              <button type="button" className="submit-review" onClick={saveAeRecord}>Save</button>
+            </div>
+          </div> : !isAeForm ? <div className="log-entry">
               <input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Clinical term, medication, therapy or assessment" />
               <select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="N/A">N/A</option></select>
               <button onClick={addRecord}>Add record</button>
-            </div>}
+            </div> : null}
           {!isTumorForm && !isLymphomaForm && <>{isAeForm&&<div className="saved-list-head"><div><h3>Saved Adverse Events</h3><p>All persisted AE and SAE records for subject {selected.subject}</p></div><b>{records.length} AE{records.length===1?"":"s"}</b></div>}<div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>{isAeForm?"No saved adverse events for this subject. Complete the form above and select Save.":"No records yet. Use Add New to create the first entry."}</p>}
