@@ -57,6 +57,20 @@ type OtherLesion = {
   status: string;
 };
 
+type LogRecord = {
+  id: number;
+  term: string;
+  status: string;
+  grade: string;
+  onset: string;
+  serious: string;
+  relationship: string;
+  action: string;
+  outcome: string;
+  comment: string;
+  reviewComments?: string[];
+};
+
 const ranges: Record<string, RangeDefinition[]> = {
   vital: [
     { label: "Systolic BP", unit: "mmHg", low: 90, high: 140 },
@@ -149,7 +163,9 @@ const isLog = (form: string) => logForms.some(label => form.includes(label));
 
 export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave, availableVisits = [], onOpenVisit, onCreateUnscheduled, onDiscontinue }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
-  const [records, setRecords] = useState<Array<{ id: number; term: string; status: string; grade: string; onset: string; serious: string; relationship: string; action: string; outcome: string; comment: string }>>([]);
+  const [records, setRecords] = useState<LogRecord[]>([]);
+  const [reviewDrafts,setReviewDrafts]=useState<Record<number,string>>({});
+  const [logSavedAt,setLogSavedAt]=useState("");
   const [draftTerm, setDraftTerm] = useState("");
   const [draftGrade, setDraftGrade] = useState("1");
   const [aeDetail, setAeDetail] = useState({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
@@ -179,11 +195,18 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const isPhysicalExamForm = selected.form.includes("Physical Examination") || selected.form.includes("ECOG Performance");
   const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
+  const canEditLog=role==="crc"||role==="admin"||role==="dm";
+  const logStorageKey=`wyx-subject-log/${trial}/${selected.subject}/${selected.form.replace(/[^a-z0-9]+/gi,"-").toLowerCase()}`;
 
   useEffect(() => {
     const storedHeight=typeof window!=="undefined"?window.localStorage.getItem(`wyx-height/${trial}/${selected.subject}`)||"":"";
     setValues(storedHeight?{Height:storedHeight}:{});
-    setRecords([]);
+    try {
+      const savedLog=window.localStorage.getItem(logStorageKey);
+      setRecords(savedLog?JSON.parse(savedLog).records||[]:[]);
+      setLogSavedAt(savedLog?JSON.parse(savedLog).savedAt||"":"");
+    } catch {setRecords([]);setLogSavedAt("");}
+    setReviewDrafts({});
     setDraftTerm("");
     setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
     setMedication(emptyMedication);
@@ -199,13 +222,24 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setMedicalComment(screeningRecord?.medicalComment || "");
     setUploadedFile("");
     setLabContext({age:"",weight:"",sex:"Male"});
-  }, [selected.site, selected.subject, selected.visit, selected.form, trial, initialWorkflow, screeningRecord]);
+  }, [selected.site, selected.subject, selected.visit, selected.form, trial, initialWorkflow, screeningRecord, logStorageKey]);
 
   const changeWorkflow = (next: string) => {
     setWorkflow(next);
     onWorkflowChange?.(next);
   };
   const saveScreening = (comment = medicalComment) => onScreeningSave?.({ demographics, criteriaAnswers, criteriaComments, medicalComment: comment });
+  const saveSubjectLog = (nextRecords=records) => {
+    const savedAt=new Date().toLocaleString();
+    window.localStorage.setItem(logStorageKey,JSON.stringify({records:nextRecords,savedAt,subject:selected.subject,trial,form:selected.form}));
+    setLogSavedAt(savedAt);
+  };
+  const addReviewComment=(recordId:number)=>{
+    const note=reviewDrafts[recordId]?.trim();
+    if(!note)return;
+    const next=records.map(record=>record.id===recordId?{...record,reviewComments:[...(record.reviewComments||[]),`${role.toUpperCase()}: ${note}`]}:record);
+    setRecords(next);setReviewDrafts(current=>({...current,[recordId]:""}));saveSubjectLog(next);
+  };
 
   const addRecord = () => {
     if (!draftTerm.trim()) return;
@@ -404,11 +438,12 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
       {isPhysicalExamForm&&<PhysicalExamForm/>}
 
       {isLog(selected.form) && (
-        <section className="enhanced-card">
+        <section className={`enhanced-card ${canEditLog?"":"review-only"}`}>
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            {!isTumorForm && !isLymphomaForm && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
+            {!isTumorForm && !isLymphomaForm && canEditLog && <button onClick={isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
           </div>
+          {!canEditLog&&<p className="read-only-notice">Review mode: records are read-only. You may add a review comment or query below each saved record.</p>}
           {isLymphomaForm ? <LymphomaAssessment/> : isTumorForm ? <div className="tumor-form">
             <fieldset><legend>A. RECIST 1.1 Assessment</legend>
               <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select></label>
@@ -554,9 +589,12 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           {!isTumorForm && !isLymphomaForm && <div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
-            {records.map(record => <div key={record.id}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}{isMedicationForm && <small>{record.relationship} · {record.action} · {record.outcome}</small>}</span><span>{record.grade}</span><span>{record.status}</span><button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button></div>)}
+            {records.map(record => <div className="saved-log-record" key={record.id}>
+              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button>:<span>Review</span>}</div>
+              <div className="review-thread">{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
+            </div>)}
           </div>}
-          {!isTumorForm && !isLymphomaForm && <footer><button>View Summary</button><button>Export Log</button><button>Link to Visit</button></footer>}
+          {!isTumorForm && !isLymphomaForm && <footer>{canEditLog&&<button className="submit-review" onClick={()=>saveSubjectLog()}>Save Log</button>}<button>View Summary</button><button>Export Log</button><button>Link to Visit</button><span className="log-save-status">{logSavedAt?`Saved ${logSavedAt}`:"Unsaved changes"}</span></footer>}
         </section>
       )}
 
