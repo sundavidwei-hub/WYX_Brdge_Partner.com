@@ -72,6 +72,15 @@ type LogRecord = {
   details?: Record<string, unknown>;
 };
 
+type AuditEvent = {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  recordId: number;
+  detail: string;
+};
+
 const ranges: Record<string, RangeDefinition[]> = {
   vital: [
     { label: "Systolic BP", unit: "mmHg", low: 90, high: 140 },
@@ -165,6 +174,8 @@ const isLog = (form: string) => logForms.some(label => form.includes(label));
 export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave, availableVisits = [], onOpenVisit, onCreateUnscheduled, onDiscontinue }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [records, setRecords] = useState<LogRecord[]>([]);
+  const [deletedRecords,setDeletedRecords]=useState<LogRecord[]>([]);
+  const [auditEvents,setAuditEvents]=useState<AuditEvent[]>([]);
   const [reviewDrafts,setReviewDrafts]=useState<Record<number,string>>({});
   const [logSavedAt,setLogSavedAt]=useState("");
   const [aeEditorOpen,setAeEditorOpen]=useState(false);
@@ -211,9 +222,12 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setValues(storedHeight?{Height:storedHeight}:{});
     try {
       const savedLog=window.localStorage.getItem(logStorageKey);
-      setRecords(savedLog?JSON.parse(savedLog).records||[]:[]);
-      setLogSavedAt(savedLog?JSON.parse(savedLog).savedAt||"":"");
-    } catch {setRecords([]);setLogSavedAt("");}
+      const parsed=savedLog?JSON.parse(savedLog):{};
+      setRecords(parsed.records||[]);
+      setDeletedRecords(parsed.deletedRecords||[]);
+      setAuditEvents(parsed.auditEvents||[]);
+      setLogSavedAt(parsed.savedAt||"");
+    } catch {setRecords([]);setDeletedRecords([]);setAuditEvents([]);setLogSavedAt("");}
     setReviewDrafts({});
     setDraftTerm("");
     setAeEditorOpen(false);
@@ -241,16 +255,18 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     onWorkflowChange?.(next);
   };
   const saveScreening = (comment = medicalComment) => onScreeningSave?.({ demographics, criteriaAnswers, criteriaComments, medicalComment: comment });
-  const saveSubjectLog = (nextRecords=records) => {
+  const saveSubjectLog = (nextRecords=records,nextDeletedRecords=deletedRecords,nextAuditEvents=auditEvents) => {
     const savedAt=new Date().toLocaleString();
-    window.localStorage.setItem(logStorageKey,JSON.stringify({records:nextRecords,savedAt,subject:selected.subject,trial,form:selected.form}));
+    window.localStorage.setItem(logStorageKey,JSON.stringify({records:nextRecords,deletedRecords:nextDeletedRecords,auditEvents:nextAuditEvents,savedAt,subject:selected.subject,site:selected.site,trial,form:selected.form}));
     setLogSavedAt(savedAt);
   };
+  const auditEvent=(action:string,recordId:number,detail:string):AuditEvent=>({id:`${Date.now()}-${Math.random().toString(16).slice(2)}`,timestamp:new Date().toISOString(),actor:role.toUpperCase(),action,recordId,detail});
   const addReviewComment=(recordId:number)=>{
     const note=reviewDrafts[recordId]?.trim();
     if(!note)return;
     const next=records.map(record=>record.id===recordId?{...record,reviewComments:[...(record.reviewComments||[]),`${role.toUpperCase()}: ${note}`]}:record);
-    setRecords(next);setReviewDrafts(current=>({...current,[recordId]:""}));saveSubjectLog(next);
+    const nextAudit=[...auditEvents,auditEvent("COMMENT / QUERY",recordId,note)];
+    setRecords(next);setAuditEvents(nextAudit);setReviewDrafts(current=>({...current,[recordId]:""}));saveSubjectLog(next,deletedRecords,nextAudit);
   };
   const toggleSaeType=(type:string)=>setAeDetail(current=>({...current,saeTypes:current.saeTypes.includes(type)?current.saeTypes.filter(item=>item!==type):[...current.saeTypes,type]}));
 
@@ -279,8 +295,10 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     const previous=records.find(record=>record.id===recordId);
     const savedRecord={ id: recordId, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, reviewComments:previous?.reviewComments||[], details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} };
     const next = editingAeId===null?[...records,savedRecord]:records.map(record=>record.id===editingAeId?savedRecord:record);
+    const nextAudit=[...auditEvents,auditEvent(editingAeId===null?"CREATE":"EDIT",recordId,editingAeId===null?`Created ${savedRecord.serious==="Yes"?"SAE":"AE"}: ${savedRecord.term}`:`Updated AE/SAE: ${savedRecord.term}`)];
     setRecords(next);
-    saveSubjectLog(next);
+    setAuditEvents(nextAudit);
+    saveSubjectLog(next,deletedRecords,nextAudit);
     setDraftTerm("");
     setDraftGrade("1");
     setAeDetail(emptyAeDetail);
@@ -307,9 +325,26 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setAeEditorOpen(true);
   };
   const deleteRecord = (recordId: number) => {
+    const deleted=records.find(record=>record.id===recordId);
+    if(!deleted||!canEditAe)return;
     const next = records.filter(record => record.id !== recordId);
+    const nextDeleted=[...deletedRecords,deleted];
+    const nextAudit=[...auditEvents,auditEvent("SOFT DELETE",recordId,`Removed from active list; retained for recovery: ${deleted.term}`)];
     setRecords(next);
-    saveSubjectLog(next);
+    setDeletedRecords(nextDeleted);
+    setAuditEvents(nextAudit);
+    setSelectedRecordId(null);
+    saveSubjectLog(next,nextDeleted,nextAudit);
+  };
+  const restoreRecord = (recordId:number) => {
+    if(role!=="admin"&&role!=="dm")return;
+    const restored=deletedRecords.find(record=>record.id===recordId);
+    if(!restored)return;
+    const nextRecords=[...records,restored].sort((a,b)=>a.id-b.id);
+    const nextDeleted=deletedRecords.filter(record=>record.id!==recordId);
+    const nextAudit=[...auditEvents,auditEvent("RESTORE",recordId,`Restored to active AE list: ${restored.term}`)];
+    setRecords(nextRecords);setDeletedRecords(nextDeleted);setAuditEvents(nextAudit);
+    saveSubjectLog(nextRecords,nextDeleted,nextAudit);
   };
 
   const addMedication = () => {
@@ -687,7 +722,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
                 <div className="review-thread"><h4>Review Comments and Queries</h4>{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}{!(record.reviewComments||[]).length&&<p>No review comments yet.</p>}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
               </div>}
             </div>)}
-          </div></>}
+          </div>{isAeForm&&<details className="audit-trail"><summary>AE Audit Trail ({auditEvents.length}) · Recoverable deleted records ({deletedRecords.length})</summary><div className="audit-content"><section><h4>Append-only action history</h4>{auditEvents.length===0?<p>No audited AE actions yet.</p>:auditEvents.slice().reverse().map(event=><p key={event.id}><b>{event.action} · AE #{event.recordId}</b><span>{event.actor} · {new Date(event.timestamp).toLocaleString()}</span><small>{event.detail}</small></p>)}</section><section><h4>Deleted records retained for recovery</h4>{deletedRecords.length===0?<p>No deleted AE/SAE records.</p>:deletedRecords.map(record=><div className="deleted-record" key={record.id}><span><b>AE #{record.id} · {record.term}</b><small>{record.serious==="Yes"?"SAE":"AE"} · Grade {record.grade} · {record.status}</small></span>{(role==="admin"||role==="dm")?<button type="button" onClick={()=>restoreRecord(record.id)}>Restore</button>:<em>Recovery restricted</em>}</div>)}</section></div></details>}</>}
           {!isTumorForm && !isLymphomaForm && <footer>{canEditLog&&!isAeForm&&<button className="submit-review" onClick={()=>saveSubjectLog()}>Save Log</button>}<button>View Summary</button><button>Export Log</button><button>Link to Visit</button><span className="log-save-status">{logSavedAt?`Saved ${logSavedAt}`:"No saved records"}</span></footer>}
         </section>
       )}
