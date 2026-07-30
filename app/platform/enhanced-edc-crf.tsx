@@ -69,6 +69,7 @@ type LogRecord = {
   outcome: string;
   comment: string;
   reviewComments?: string[];
+  details?: Record<string, unknown>;
 };
 
 const ranges: Record<string, RangeDefinition[]> = {
@@ -168,7 +169,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const [logSavedAt,setLogSavedAt]=useState("");
   const [draftTerm, setDraftTerm] = useState("");
   const [draftGrade, setDraftGrade] = useState("1");
-  const [aeDetail, setAeDetail] = useState({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
+  const emptyAeDetail = { onset: "", ongoing: "Yes", resolution: "", infusionReaction:"No", immuneRelated:"No", worstGradeDate:"", serious: "No", saeTypes:[] as string[], relationship: "Not related", action: "None", otherActions:"None", outcome: "Ongoing", sequelae:"", comment: "", hospitalization: "No", hospitalName:"", admissionDate:"", dischargeDate:"", hospitalizationReason:"", lifeThreatening: "No", disability:"No", congenital:"No", death: "No", deathDate:"", deathCause:"", autopsy:"No", autopsyFindings:"", otherSerious:"", expectedness:"Expected", susar:"No", awarenessDateTime:"", reporterName:"", reporterRole:"CRC", narrative:"", followUpRequired:"No", followUpDate:"", pvSyncStatus:"Not synchronized" };
+  const [aeDetail, setAeDetail] = useState(emptyAeDetail);
   const emptyMedication = { type: "Current", category: "Prescription", atc: "", dose: "", unit: "mg", unitOther: "", frequency: "Once daily", frequencyOther: "", route: "Oral", routeOther: "", start: "", ongoing: "Yes", end: "", indication1: "Treat Medical History", indication1Detail: "", indication2: "None", indication2Detail: "", aeLink: "", mhLink: "", prescriber: "", specialty: "Oncology", prescriptionSite: "Study Site", source: "Commercial", stopReason: "", capturedAt: "Screening", capturedBy: "", capturedDate: "", verified: "No", verifiedDate: "", comments: "", attachment: "" };
   const [medication, setMedication] = useState(emptyMedication);
   const emptyTherapy = { category: "Systemic Therapy", setting: "Adjuvant", line: "1", regimen: "", agents: "", indication: "", start: "", ongoing: "No", end: "", cycles: "", dose: "", unit: "mg", frequency: "", route: "Intravenous", radiationSite: "", totalDose: "", surgeryProcedure: "", surgerySite: "", bestResponse: "Not evaluated", progressionDate: "", stopReason: "", linkedTumor: "", linkedAe: "", facility: "", treatingPhysician: "", capturedAt: "Screening", verified: "No", verifiedDate: "", document: "", comments: "" };
@@ -208,7 +210,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     } catch {setRecords([]);setLogSavedAt("");}
     setReviewDrafts({});
     setDraftTerm("");
-    setAeDetail({ onset: "", ongoing: "Yes", resolution: "", serious: "No", relationship: "Not related", action: "None", outcome: "Ongoing", comment: "", hospitalization: "", lifeThreatening: "No", death: "No" });
+    setAeDetail(emptyAeDetail);
     setMedication(emptyMedication);
     setTherapy(emptyTherapy);
     setTumorMeta({ performed: "Yes", reason: "", date: "", timepoint: "Screening / Baseline", method: "Contrast-enhanced CT", baselineSum: "", nadirSum: "", comments: "" });
@@ -240,12 +242,13 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     const next=records.map(record=>record.id===recordId?{...record,reviewComments:[...(record.reviewComments||[]),`${role.toUpperCase()}: ${note}`]}:record);
     setRecords(next);setReviewDrafts(current=>({...current,[recordId]:""}));saveSubjectLog(next);
   };
+  const toggleSaeType=(type:string)=>setAeDetail(current=>({...current,saeTypes:current.saeTypes.includes(type)?current.saeTypes.filter(item=>item!==type):[...current.saeTypes,type]}));
 
   const addRecord = () => {
-    if (!draftTerm.trim()) return;
+    if (!draftTerm.trim() || (isAeForm && (!aeDetail.onset || !aeDetail.worstGradeDate || (aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))))) return;
     setRecords(current => [
       ...current,
-      { id: current.length + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment },
+      { id: current.length + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
     ]);
     setDraftTerm("");
   };
@@ -572,15 +575,39 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
             <label>AE term<input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Enter MedDRA-compatible event term" /></label>
             <label>Onset date<input type="date" value={aeDetail.onset} onChange={event => setAeDetail(current => ({...current,onset:event.target.value}))} /></label>
             <label>CTCAE grade<select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option></select></label>
+            <label>Date of Worst Grade *<input type="date" value={aeDetail.worstGradeDate} onChange={event=>setAeDetail(current=>({...current,worstGradeDate:event.target.value}))}/></label>
+            <label>Infusion Reaction?<select value={aeDetail.infusionReaction} onChange={event=>setAeDetail(current=>({...current,infusionReaction:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+            <label>Immune-Related?<select value={aeDetail.immuneRelated} onChange={event=>setAeDetail(current=>({...current,immuneRelated:event.target.value}))}><option>No</option><option>Yes</option></select></label>
             <label>Ongoing?<select value={aeDetail.ongoing} onChange={event => setAeDetail(current => ({...current,ongoing:event.target.value}))}><option>Yes</option><option>No</option></select></label>
             {aeDetail.ongoing === "No" && <label>Resolution date<input type="date" value={aeDetail.resolution} onChange={event => setAeDetail(current => ({...current,resolution:event.target.value}))} /></label>}
             <label>Serious AE?<select value={aeDetail.serious} onChange={event => setAeDetail(current => ({...current,serious:event.target.value}))}><option>No</option><option>Yes</option></select></label>
             <label>Relationship<select value={aeDetail.relationship} onChange={event => setAeDetail(current => ({...current,relationship:event.target.value}))}><option>Not related</option><option>Unlikely related</option><option>Possibly related</option><option>Probably related</option><option>Definitely related</option></select></label>
             <label>Action taken<select value={aeDetail.action} onChange={event => setAeDetail(current => ({...current,action:event.target.value}))}><option>None</option><option>Dose interrupted</option><option>Dose reduced</option><option>Treatment discontinued</option><option>Concomitant medication</option><option>Hospitalization</option></select></label>
+            <label>Other Actions<select value={aeDetail.otherActions} onChange={event=>setAeDetail(current=>({...current,otherActions:event.target.value}))}><option>None</option><option>Concomitant Medication</option><option>Non-drug Therapy</option><option>Treatment Discontinued</option><option>Other</option></select></label>
             <label>Outcome<select value={aeDetail.outcome} onChange={event => setAeDetail(current => ({...current,outcome:event.target.value}))}><option>Ongoing</option><option>Recovered / resolved</option><option>Recovering / resolving</option><option>Resolved with sequelae</option><option>Fatal</option><option>Unknown</option></select></label>
+            {aeDetail.outcome==="Resolved with sequelae"&&<label>Sequelae Description *<input value={aeDetail.sequelae} onChange={event=>setAeDetail(current=>({...current,sequelae:event.target.value}))}/></label>}
             <label className="ae-wide">Clinical comments<textarea value={aeDetail.comment} onChange={event => setAeDetail(current => ({...current,comment:event.target.value}))} placeholder="Management, treatment, course and supporting clinical detail" /></label>
-            {aeDetail.serious === "Yes" && <fieldset className="sae-fields ae-wide"><legend>Serious adverse event details - synchronized to PV</legend><label>Hospitalization / prolongation?<select value={aeDetail.hospitalization} onChange={event => setAeDetail(current => ({...current,hospitalization:event.target.value}))}><option value="">Select</option><option>Yes</option><option>No</option></select></label><label>Life-threatening?<select value={aeDetail.lifeThreatening} onChange={event => setAeDetail(current => ({...current,lifeThreatening:event.target.value}))}><option>No</option><option>Yes</option></select></label><label>Death?<select value={aeDetail.death} onChange={event => setAeDetail(current => ({...current,death:event.target.value}))}><option>No</option><option>Yes</option></select></label><label>Initial awareness date/time<input type="datetime-local" /></label><label>SAE narrative<textarea placeholder="Describe seriousness criterion, treatment, follow-up and reporter assessment" /></label></fieldset>}
-            <button className="submit-review ae-wide" onClick={addRecord}>Add AE to Subject Log</button>
+            {aeDetail.serious === "Yes" && <fieldset className="sae-fields ae-wide"><legend>Serious Adverse Event / SUSAR Details — synchronized to PV</legend>
+              <div className="sae-types"><b>Seriousness Criteria * (select all that apply)</b>{["Death","Life-threatening","Hospitalization / prolongation","Persistent disability","Congenital anomaly","Other medically important event"].map(type=><label key={type}><input type="checkbox" checked={aeDetail.saeTypes.includes(type)} onChange={()=>toggleSaeType(type)}/>{type}</label>)}</div>
+              <label>Hospitalization / Prolongation?<select value={aeDetail.hospitalization} onChange={event => setAeDetail(current => ({...current,hospitalization:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              <label>Life-threatening?<select value={aeDetail.lifeThreatening} onChange={event => setAeDetail(current => ({...current,lifeThreatening:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              <label>Persistent Disability?<select value={aeDetail.disability} onChange={event=>setAeDetail(current=>({...current,disability:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              <label>Congenital Anomaly?<select value={aeDetail.congenital} onChange={event=>setAeDetail(current=>({...current,congenital:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              <label>Death?<select value={aeDetail.death} onChange={event => setAeDetail(current => ({...current,death:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              {aeDetail.hospitalization==="Yes"&&<><label>Hospital Name *<input value={aeDetail.hospitalName} onChange={event=>setAeDetail(current=>({...current,hospitalName:event.target.value}))}/></label><label>Admission Date *<input type="date" value={aeDetail.admissionDate} onChange={event=>setAeDetail(current=>({...current,admissionDate:event.target.value}))}/></label><label>Discharge Date<input type="date" value={aeDetail.dischargeDate} onChange={event=>setAeDetail(current=>({...current,dischargeDate:event.target.value}))}/></label><label>Hospitalization Reason *<input value={aeDetail.hospitalizationReason} onChange={event=>setAeDetail(current=>({...current,hospitalizationReason:event.target.value}))}/></label></>}
+              {aeDetail.death==="Yes"&&<><label>Date of Death *<input type="date" value={aeDetail.deathDate} onChange={event=>setAeDetail(current=>({...current,deathDate:event.target.value}))}/></label><label>Cause of Death *<input value={aeDetail.deathCause} onChange={event=>setAeDetail(current=>({...current,deathCause:event.target.value}))}/></label><label>Autopsy Performed?<select value={aeDetail.autopsy} onChange={event=>setAeDetail(current=>({...current,autopsy:event.target.value}))}><option>No</option><option>Yes</option></select></label>{aeDetail.autopsy==="Yes"&&<label>Autopsy Findings<textarea value={aeDetail.autopsyFindings} onChange={event=>setAeDetail(current=>({...current,autopsyFindings:event.target.value}))}/></label>}</>}
+              <label>Other Serious Description<textarea value={aeDetail.otherSerious} onChange={event=>setAeDetail(current=>({...current,otherSerious:event.target.value}))}/></label>
+              <label>Expectedness<select value={aeDetail.expectedness} onChange={event=>setAeDetail(current=>({...current,expectedness:event.target.value}))}><option>Expected</option><option>Unexpected</option><option>Unknown</option></select></label>
+              <label>SUSAR / SUSAE?<select value={aeDetail.susar} onChange={event=>setAeDetail(current=>({...current,susar:event.target.value}))}><option>No</option><option>Yes</option><option>Pending Medical Review</option></select></label>
+              <label>Initial Awareness Date/Time *<input type="datetime-local" value={aeDetail.awarenessDateTime} onChange={event=>setAeDetail(current=>({...current,awarenessDateTime:event.target.value}))}/></label>
+              <label>Reporter Name<input value={aeDetail.reporterName} onChange={event=>setAeDetail(current=>({...current,reporterName:event.target.value}))}/></label>
+              <label>Reporter Role<select value={aeDetail.reporterRole} onChange={event=>setAeDetail(current=>({...current,reporterRole:event.target.value}))}><option>CRC</option><option>Investigator</option><option>CRA</option><option>Medical Monitor</option><option>Other</option></select></label>
+              <label>Follow-up Required?<select value={aeDetail.followUpRequired} onChange={event=>setAeDetail(current=>({...current,followUpRequired:event.target.value}))}><option>No</option><option>Yes</option></select></label>
+              {aeDetail.followUpRequired==="Yes"&&<label>Follow-up Due Date<input type="date" value={aeDetail.followUpDate} onChange={event=>setAeDetail(current=>({...current,followUpDate:event.target.value}))}/></label>}
+              <label className="sae-narrative">SAE Narrative *<textarea value={aeDetail.narrative} onChange={event=>setAeDetail(current=>({...current,narrative:event.target.value}))} placeholder="Clinical course, seriousness criteria, treatment, outcome, causality, expectedness and follow-up plan"/></label>
+              <p className="pv-sync-note">PV synchronization: SAE and SUSAR/SUSAE records synchronize to the subject safety case after the log is saved. Non-serious AEs remain in EDC.</p>
+            </fieldset>}
+            <button className="submit-review ae-wide" disabled={!draftTerm.trim()||!aeDetail.onset||!aeDetail.worstGradeDate||(aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))} onClick={addRecord}>Add AE to Subject Log</button>
           </div> : <div className="log-entry">
               <input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Clinical term, medication, therapy or assessment" />
               <select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="N/A">N/A</option></select>
@@ -590,7 +617,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
             {records.map(record => <div className="saved-log-record" key={record.id}>
-              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button>:<span>Review</span>}</div>
+              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button>:<span>Review</span>}</div>
               <div className="review-thread">{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
             </div>)}
           </div>}
