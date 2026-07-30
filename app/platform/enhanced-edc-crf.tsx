@@ -248,9 +248,26 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     if (!draftTerm.trim() || (isAeForm && (!aeDetail.onset || !aeDetail.worstGradeDate || (aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))))) return;
     setRecords(current => [
       ...current,
-      { id: current.length + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
+      { id: Math.max(0, ...current.map(record => record.id)) + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
     ]);
     setDraftTerm("");
+  };
+  const saveAeRecord = () => {
+    if (!draftTerm.trim() || !aeDetail.onset || !aeDetail.worstGradeDate || (aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))) return;
+    const next = [
+      ...records,
+      { id: Math.max(0, ...records.map(record => record.id)) + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
+    ];
+    setRecords(next);
+    saveSubjectLog(next);
+    setDraftTerm("");
+    setDraftGrade("1");
+    setAeDetail(emptyAeDetail);
+  };
+  const deleteRecord = (recordId: number) => {
+    const next = records.filter(record => record.id !== recordId);
+    setRecords(next);
+    saveSubjectLog(next);
   };
 
   const addMedication = () => {
@@ -607,21 +624,21 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
               <label className="sae-narrative">SAE Narrative *<textarea value={aeDetail.narrative} onChange={event=>setAeDetail(current=>({...current,narrative:event.target.value}))} placeholder="Clinical course, seriousness criteria, treatment, outcome, causality, expectedness and follow-up plan"/></label>
               <p className="pv-sync-note">PV synchronization: SAE and SUSAR/SUSAE records synchronize to the subject safety case after the log is saved. Non-serious AEs remain in EDC.</p>
             </fieldset>}
-            <button className="submit-review ae-wide" disabled={!draftTerm.trim()||!aeDetail.onset||!aeDetail.worstGradeDate||(aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))} onClick={addRecord}>Add AE to Subject Log</button>
+            <button className="submit-review ae-wide" disabled={!draftTerm.trim()||!aeDetail.onset||!aeDetail.worstGradeDate||(aeDetail.serious==="Yes"&&(!aeDetail.saeTypes.length||!aeDetail.awarenessDateTime||!aeDetail.narrative))} onClick={saveAeRecord}>Save AE Record</button>
           </div> : <div className="log-entry">
               <input value={draftTerm} onChange={event => setDraftTerm(event.target.value)} placeholder="Clinical term, medication, therapy or assessment" />
               <select value={draftGrade} onChange={event => setDraftGrade(event.target.value)}><option value="1">Grade 1</option><option value="2">Grade 2</option><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="N/A">N/A</option></select>
               <button onClick={addRecord}>Add record</button>
             </div>}
-          {!isTumorForm && !isLymphomaForm && <div className="log-table">
+          {!isTumorForm && !isLymphomaForm && <>{isAeForm&&<div className="saved-list-head"><div><h3>Saved Adverse Events</h3><p>All persisted AE and SAE records for subject {selected.subject}</p></div><b>{records.length} AE{records.length===1?"":"s"}</b></div>}<div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
-            {records.length === 0 && <p>No records yet. Use Add New to create the first entry.</p>}
+            {records.length === 0 && <p>{isAeForm?"No saved adverse events for this subject. Complete the form above and select Save AE Record.":"No records yet. Use Add New to create the first entry."}</p>}
             {records.map(record => <div className="saved-log-record" key={record.id}>
-              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => setRecords(current => current.filter(item => item.id !== record.id))}>Delete</button>:<span>Review</span>}</div>
+              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => deleteRecord(record.id)}>Delete</button>:<span>Review</span>}</div>
               <div className="review-thread">{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
             </div>)}
-          </div>}
-          {!isTumorForm && !isLymphomaForm && <footer>{canEditLog&&<button className="submit-review" onClick={()=>saveSubjectLog()}>Save Log</button>}<button>View Summary</button><button>Export Log</button><button>Link to Visit</button><span className="log-save-status">{logSavedAt?`Saved ${logSavedAt}`:"Unsaved changes"}</span></footer>}
+          </div></>}
+          {!isTumorForm && !isLymphomaForm && <footer>{canEditLog&&!isAeForm&&<button className="submit-review" onClick={()=>saveSubjectLog()}>Save Log</button>}<button>View Summary</button><button>Export Log</button><button>Link to Visit</button><span className="log-save-status">{logSavedAt?`Saved ${logSavedAt}`:"No saved records"}</span></footer>}
         </section>
       )}
 
