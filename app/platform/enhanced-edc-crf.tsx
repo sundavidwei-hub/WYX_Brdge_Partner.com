@@ -169,6 +169,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const [logSavedAt,setLogSavedAt]=useState("");
   const [aeEditorOpen,setAeEditorOpen]=useState(false);
   const [aeValidationMessage,setAeValidationMessage]=useState("");
+  const [selectedRecordId,setSelectedRecordId]=useState<number|null>(null);
+  const [editingAeId,setEditingAeId]=useState<number|null>(null);
   const [draftTerm, setDraftTerm] = useState("");
   const [draftGrade, setDraftGrade] = useState("1");
   const emptyAeDetail = { onset: "", ongoing: "Yes", resolution: "", infusionReaction:"No", immuneRelated:"No", worstGradeDate:"", serious: "No", saeTypes:[] as string[], relationship: "Not related", action: "None", otherActions:"None", outcome: "Ongoing", sequelae:"", comment: "", hospitalization: "No", hospitalName:"", admissionDate:"", dischargeDate:"", hospitalizationReason:"", lifeThreatening: "No", disability:"No", congenital:"No", death: "No", deathDate:"", deathCause:"", autopsy:"No", autopsyFindings:"", otherSerious:"", expectedness:"Expected", susar:"No", awarenessDateTime:"", reporterName:"", reporterRole:"CRC", narrative:"", followUpRequired:"No", followUpDate:"", pvSyncStatus:"Not synchronized" };
@@ -200,6 +202,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
   const therapyPhase = selected.form.includes("Previous") ? "Previous Oncology Treatment" : "Subsequent Therapy";
   const rangeRows = useMemo(() => ranges[kind] || [], [kind]);
   const canEditLog=role==="crc"||role==="admin"||role==="dm";
+  const canEditAe=role==="crc";
+  const canEditCurrentLog=isAeForm?canEditAe:canEditLog;
   const logStorageKey=`wyx-subject-log/${trial}/${selected.subject}/${selected.form.replace(/[^a-z0-9]+/gi,"-").toLowerCase()}`;
 
   useEffect(() => {
@@ -214,6 +218,8 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setDraftTerm("");
     setAeEditorOpen(false);
     setAeValidationMessage("");
+    setSelectedRecordId(null);
+    setEditingAeId(null);
     setAeDetail(emptyAeDetail);
     setMedication(emptyMedication);
     setTherapy(emptyTherapy);
@@ -269,10 +275,10 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
       setAeValidationMessage(`Complete required field${missing.length===1?"":"s"}: ${missing.join(", ")}.`);
       return;
     }
-    const next = [
-      ...records,
-      { id: Math.max(0, ...records.map(record => record.id)) + 1, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} },
-    ];
+    const recordId=editingAeId??Math.max(0, ...records.map(record => record.id)) + 1;
+    const previous=records.find(record=>record.id===recordId);
+    const savedRecord={ id: recordId, term: draftTerm.trim(), status: aeDetail.ongoing === "Yes" ? "Ongoing" : aeDetail.outcome, grade: draftGrade, onset: aeDetail.onset, serious: aeDetail.serious, relationship: aeDetail.relationship, action: aeDetail.action, outcome: aeDetail.outcome, comment: aeDetail.comment, reviewComments:previous?.reviewComments||[], details:{...aeDetail,pvSyncStatus:aeDetail.serious==="Yes"||aeDetail.susar==="Yes"?"Ready for PV synchronization":"EDC only"} };
+    const next = editingAeId===null?[...records,savedRecord]:records.map(record=>record.id===editingAeId?savedRecord:record);
     setRecords(next);
     saveSubjectLog(next);
     setDraftTerm("");
@@ -280,12 +286,24 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setAeDetail(emptyAeDetail);
     setAeValidationMessage("");
     setAeEditorOpen(false);
+    setEditingAeId(null);
+    setSelectedRecordId(recordId);
   };
   const startNewAe = () => {
     setDraftTerm("");
     setDraftGrade("1");
     setAeDetail(emptyAeDetail);
     setAeValidationMessage("");
+    setEditingAeId(null);
+    setAeEditorOpen(true);
+  };
+  const startEditAe = (record: LogRecord) => {
+    if(!canEditAe)return;
+    setDraftTerm(record.term);
+    setDraftGrade(record.grade);
+    setAeDetail(current=>({...current,...record.details}) as typeof current);
+    setAeValidationMessage("");
+    setEditingAeId(record.id);
     setAeEditorOpen(true);
   };
   const deleteRecord = (recordId: number) => {
@@ -482,12 +500,12 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
       {isPhysicalExamForm&&<PhysicalExamForm/>}
 
       {isLog(selected.form) && (
-        <section className={`enhanced-card ${canEditLog?"":"review-only"}`}>
+        <section className={`enhanced-card ${canEditCurrentLog?"":"review-only"}`}>
           <div className="card-head">
             <div><h2>Subject-level repeating log</h2><p>Available from every visit and retained centrally for this subject.</p></div>
-            {!isTumorForm && !isLymphomaForm && canEditLog && <button type="button" onClick={isAeForm ? startNewAe : isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
+            {!isTumorForm && !isLymphomaForm && canEditCurrentLog && <button type="button" onClick={isAeForm ? startNewAe : isTherapyForm ? addTherapy : isMedicationForm ? addMedication : addRecord}>+ Add {isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "New"}</button>}
           </div>
-          {!canEditLog&&<p className="read-only-notice">Review mode: records are read-only. You may add a review comment or query below each saved record.</p>}
+          {!canEditCurrentLog&&<p className="read-only-notice">Review mode: records are read-only. Select an AE or SAE to review its details and add a comment or query. Only the CRC assigned to {selected.site} may edit the clinical record.</p>}
           {isLymphomaForm ? <LymphomaAssessment/> : isTumorForm ? <div className="tumor-form">
             <fieldset><legend>A. RECIST 1.1 Assessment</legend>
               <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select></label>
@@ -651,7 +669,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
             <div className="ae-save-bar ae-wide">
               {aeValidationMessage&&<p role="alert">{aeValidationMessage}</p>}
               <span>Save adds this AE to the subject list immediately.</span>
-              <button type="button" onClick={()=>{setAeEditorOpen(false);setAeValidationMessage("");}}>Cancel</button>
+              <button type="button" onClick={()=>{setAeEditorOpen(false);setAeValidationMessage("");setEditingAeId(null);}}>Cancel</button>
               <button type="button" className="submit-review" onClick={saveAeRecord}>Save</button>
             </div>
           </div> : !isAeForm ? <div className="log-entry">
@@ -662,9 +680,12 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           {!isTumorForm && !isLymphomaForm && <>{isAeForm&&<div className="saved-list-head"><div><h3>Saved Adverse Events</h3><p>All persisted AE and SAE records for subject {selected.subject}</p></div><b>{records.length} AE{records.length===1?"":"s"}</b></div>}<div className="log-table">
             <div><b>#</b><b>{isTherapyForm ? "Therapy" : isMedicationForm ? "Medication" : "Term"}</b><b>{isTherapyForm ? "Type" : isMedicationForm ? "Dose" : "Grade"}</b><b>Status</b><b>Action</b></div>
             {records.length === 0 && <p>{isAeForm?"No saved adverse events for this subject. Complete the form above and select Save.":"No records yet. Use Add New to create the first entry."}</p>}
-            {records.map(record => <div className="saved-log-record" key={record.id}>
-              <div className="log-record-main"><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span>{canEditLog?<button onClick={() => deleteRecord(record.id)}>Delete</button>:<span>Review</span>}</div>
-              <div className="review-thread">{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
+            {records.map(record => <div className={`saved-log-record ${selectedRecordId===record.id?"selected":""}`} key={record.id}>
+              <div className="log-record-main clickable-record" role="button" tabIndex={0} onClick={()=>setSelectedRecordId(current=>current===record.id?null:record.id)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setSelectedRecordId(current=>current===record.id?null:record.id)}}}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span><span>{selectedRecordId===record.id?"Close":"Review"}</span></div>
+              {(!isAeForm||selectedRecordId===record.id)&&<div className="record-review-panel">
+                {isAeForm&&<div className="ae-review-details"><h4>AE / SAE Record Details</h4>{[["Onset",record.onset],["Worst grade date",record.details?.worstGradeDate],["Serious",record.serious],["Relationship",record.relationship],["Action taken",record.action],["Outcome",record.outcome],["Expectedness",record.details?.expectedness],["SUSAR / SUSAE",record.details?.susar],["PV status",record.details?.pvSyncStatus],["Clinical comments",record.comment]].map(([label,value])=><p key={String(label)}><b>{String(label)}</b><span>{String(value||"—")}</span></p>)}{canEditAe&&<div className="record-edit-actions"><button type="button" onClick={()=>startEditAe(record)}>Edit AE</button><button type="button" onClick={()=>deleteRecord(record.id)}>Delete</button></div>}</div>}
+                <div className="review-thread"><h4>Review Comments and Queries</h4>{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}{!(record.reviewComments||[]).length&&<p>No review comments yet.</p>}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
+              </div>}
             </div>)}
           </div></>}
           {!isTumorForm && !isLymphomaForm && <footer>{canEditLog&&!isAeForm&&<button className="submit-review" onClick={()=>saveSubjectLog()}>Save Log</button>}<button>View Summary</button><button>Export Log</button><button>Link to Visit</button><span className="log-save-status">{logSavedAt?`Saved ${logSavedAt}`:"No saved records"}</span></footer>}
