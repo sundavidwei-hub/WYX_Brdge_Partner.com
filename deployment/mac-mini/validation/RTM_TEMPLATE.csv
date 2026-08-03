@@ -1,0 +1,7 @@
+Requirement ID,Module,Requirement,Risk,Test ID,Test Type,Expected Result,Actual Result,Evidence,Status,Tester,Execution Date,Reviewer,Approval Date
+URS-EDC-001,EDC,Only assigned CRC can edit site subject data,Critical,OQ-EDC-001,OQ,Unauthorized roles cannot edit,,,,,,,
+URS-AUD-001,Platform,Audit history is append-only and reconstructs changes,Critical,OQ-AUD-001,OQ,Update and deletion attempts are rejected,,,,,,,
+URS-BKP-001,Platform,Encrypted backup can restore complete trial state,Critical,PQ-BKP-001,PQ,Database documents metadata and checksums reconcile,,,,,,,
+URS-PV-001,PV,Qualifying SAE and SUSAR synchronize with stable identifiers,Critical,OQ-PV-001,OQ,EDC and PV records reconcile without silent overwrite,,,,,,,
+URS-IWRS-001,IWRS,Randomization preserves allocation and blinding,Critical,OQ-IWRS-001,OQ,Only eligible subjects randomize and blinding remains intact,,,,,,,
+

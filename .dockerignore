@@ -1,0 +1,10 @@
+.git
+.next
+dist
+node_modules
+deployment/mac-mini/.env
+deployment/mac-mini/secrets
+deployment/mac-mini/runtime
+deployment/mac-mini/backups
+*.log
+

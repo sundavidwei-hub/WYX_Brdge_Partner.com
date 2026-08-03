@@ -1,0 +1,9 @@
+.env
+secrets/
+runtime/
+backups/
+*.dump
+*.tar.gz
+*.enc
+*.sha256
+
