@@ -8,7 +8,7 @@ SCRIPT_DIR=${0:A:h}
 PROJECT_DIR=${SCRIPT_DIR:h:h:h}
 DESTINATION=$1
 mkdir -p "$DESTINATION/wyx-company-website"
-rsync -a --delete-delay --protect-args \
+rsync -a --delete-delay \
   --exclude '.git/' \
   --exclude 'node_modules/' \
   --exclude 'dist/' \
@@ -19,4 +19,3 @@ rsync -a --delete-delay --protect-args \
   "$PROJECT_DIR/" "$DESTINATION/wyx-company-website/"
 print "Project source copied to $DESTINATION/wyx-company-website"
 print "Active clinical data and secrets were not copied."
-
