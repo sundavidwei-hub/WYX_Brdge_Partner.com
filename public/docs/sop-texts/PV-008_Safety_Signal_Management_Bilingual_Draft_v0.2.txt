@@ -1,0 +1,115 @@
+PV-008 | Pharmacovigilance and Safety / 药物警戒和安全
+
+Safety Signal Management
+
+安全信号管理
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for safety signal management within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+定义 CTOS 临床 SaaS 运营模式内安全信号管理的受控、一致和可追溯要求，保护参与者权利和安全，监管数据完整性、服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to safety information for investigational and marketed products received by CTOS, customers, partners, vendors, studies, or literature surveillance.
+
+适用于CTOS、客户、合作伙伴、供应商、研究或文献监测收到的研究和上市产品的安全信息。
+
+3. Responsibilities / 3.职责
+
+流程负责人（安全治理委员会）：负责本SOP、充足的资源、受控实施、绩效审查和及时修订。
+
+安全治理委员会：验证信号并确定其优先级、记录决策并批准风险管理行动。
+
+合格的安全医师：执行或批准医学审查、利益-风险判断和安全性升级决策。
+
+安全运营：控制接收、病例处理、质量审查、提交、协调和安全系统记录。
+
+药物警戒质量保证：监督程序合规性、迟发病例、偏差、CAPA 和检查准备情况。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. Potential signals are detected from cases, literature, studies, databases, product complaints, regulatory communications, and quantitative methods.
+
+步骤 1。从案例、文献、研究、数据库、产品投诉、监管沟通和定量方法中检测潜在信号。
+
+Step 2. Each signal is logged, validated, prioritized by potential public-health impact, and assigned to a qualified owner.
+
+步骤 2。每个信号都会被记录、验证、按潜在公共卫生影响确定优先级，并分配给合格的所有者。
+
+Step 3. Evaluation integrates clinical review, case series, exposure, epidemiology, mechanism, class effects, disproportionality, and alternative explanations.
+
+步骤 3。评估综合了临床审查、病例系列、暴露、流行病学、机制、类别效应、不相称性和替代解释。
+
+Step 4. The governance committee documents conclusions, uncertainty, benefit-risk impact, and decisions to close, monitor, further evaluate, or act.
+
+步骤 4。治理委员会记录结论、不确定性、利益-风险影响以及关闭、监控、进一步评估或行动的决定。
+
+Step 5. Actions may include label change, communication, study, risk minimization, regulatory notification, or product action under change control.
+
+步骤 5。行动可能包括标签变更、沟通、研究、风险最小化、监管通知或变更控制下的产品行动。
+
+Step 6. Signal decisions, due dates, submissions, and effectiveness of risk-minimization measures are tracked and periodically reviewed.
+
+步骤 6。跟踪并定期审查信号决策、截止日期、提交和风险最小化措施的有效性。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+EU GVP 模块 IX，信号管理
+
+ICH E2E，药物警戒规划
+
+QMS-001 文件和记录控制
+
+QMS-003 偏差和不合格管理
+
+PV-003 个案安全报告处理
+
+PV-009 安全数据协调
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | PV-008 / PV-008 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | Safety Signal Management / 安全信号管理 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | Safety Governance Committee / 安全治理委员会 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+Signal log / 信号日志 | Safety Governance Committee / 安全治理委员会 | Validated safety system and controlled pharmacovigilance repository / 经过验证的安全系统和受控药物警戒存储库 | For the applicable pharmacovigilance retention period and legal hold / 适用的药物警戒保留期和合法保留
+
+Validation/prioritization record / 验证/优先级记录 | Safety Governance Committee / 安全治理委员会 | Validated safety system and controlled pharmacovigilance repository / 经过验证的安全系统和受控药物警戒存储库 | For the applicable pharmacovigilance retention period and legal hold / 适用的药物警戒保留期和合法保留
+
+Evaluation report / 评估报告 | Safety Governance Committee / 安全治理委员会 | Validated safety system and controlled pharmacovigilance repository / 经过验证的安全系统和受控药物警戒存储库 | For the applicable pharmacovigilance retention period and legal hold / 适用的药物警戒保留期和合法保留
+
+Governance decision and action evidence / 治理决策和行动证据 | Safety Governance Committee / 安全治理委员会 | Validated safety system and controlled pharmacovigilance repository / 经过验证的安全系统和受控药物警戒存储库 | For the applicable pharmacovigilance retention period and legal hold / 适用的药物警戒保留期和合法保留
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查

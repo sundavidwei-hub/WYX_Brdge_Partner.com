@@ -1,0 +1,8 @@
+tunnel: eeee4991-379e-45f5-aa1d-fab8e6643d60
+credentials-file: /Users/davidsun/.cloudflared/eeee4991-379e-45f5-aa1d-fab8e6643d60.json
+ingress:
+  - hostname: wuyougucare.cn
+    service: http://127.0.0.1:3000
+  - hostname: www.wuyougucare.cn
+    service: http://127.0.0.1:3000
+  - service: http_status:404

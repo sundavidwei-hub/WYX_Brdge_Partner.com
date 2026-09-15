@@ -1,0 +1,115 @@
+OPS-001 | Cloud, Security, Privacy, and Continuity / 云、安全、隐私和连续性
+
+Information Security Incident Response
+
+信息安全事件回应
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for information security incident response within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+在 CTOS 临床 SaaS 运营模型中定义信息安全事件响应的受控、一致和可追溯的要求，保护参与者的权利和安全、监管数据的完整性、服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to CTOS production and supporting cloud services, applications, data, infrastructure, personnel, suppliers, and customer environments.
+
+适用于 CTOS 生产和支持云服务、应用程序、数据、基础设施、人员、供应商和客户环境。
+
+3. Responsibilities / 3.职责
+
+流程负责人（信息安全）：负责本 SOP、充足的资源、受控实施、绩效审查和及时修订。
+
+事件指挥官：协调分类、遏制、调查、沟通、恢复、证据保存和关闭。
+
+服务所有者：仍然对服务风险、可用性、客户承诺、资源和生命周期决策负责。
+
+信息安全和隐私：定义保护控制、调查事件、提供通知建议并监控残余风险。
+
+云运营：实施批准的技术控制、保留日志和证据，并升级故障或未经授权的更改。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. Personnel report suspected incidents immediately through the approved channel and preserve available evidence.
+
+步骤 1。人员立即通过批准的渠道报告可疑事件并保留现有证据。
+
+Step 2. The response lead validates the event, assigns severity, opens a case, and coordinates containment without unnecessarily destroying forensic evidence.
+
+步骤 2。响应负责人验证事件、分配严重性、立案并协调遏制，而不会不必要地破坏法医证据。
+
+Step 3. The team assesses affected assets, tenants, data, users, regulated records, threat persistence, and legal or notification obligations.
+
+步骤 3。团队评估受影响的资产、租户、数据、用户、受监管的记录、威胁持续性以及法律或通知义务。
+
+Step 4. Containment, eradication, credential rotation, recovery, and heightened monitoring follow approved playbooks and documented decisions.
+
+步骤 4。遏制、根除、凭证轮换、恢复和加强监控遵循批准的行动手册和记录在案的决定。
+
+Step 5. Privacy, Quality, Legal, customers, regulators, and law enforcement are notified according to assessed obligations and approved communications.
+
+步骤 5。根据评估的义务和批准的通信通知隐私、质量、法律、客户、监管机构和执法部门。
+
+Step 6. A post-incident review identifies cause, timeline, control gaps, CAPA, lessons, and effectiveness checks.
+
+步骤 6。事件后审查确定原因、时间表、控制差距、CAPA、经验教训和有效性检查。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+NIST SP 800-61 Rev. 3，网络安全风险管理的事件响应建议和注意事项
+
+ISO/IEC 27035 系列，信息安全事件管理
+
+适用的个人数据和监管违规通知要求
+
+QMS-003 偏差和不合格管理
+
+QMS-005 GxP 变更控制
+
+QMS-006质量风险管理
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | OPS-001 / OPS-001 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | Information Security Incident Response / 信息安全事件回应 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | Information Security / 信息安全 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+Incident ticket/timeline / 事件单/时间表 | Information Security / 信息安全 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Forensic and containment evidence / 法医和收容证据 | Information Security / 信息安全 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Impact/notification assessment / 影响/通知评估 | Information Security / 信息安全 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Post-incident report and actions / 事件后报告和行动 | Information Security / 信息安全 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查

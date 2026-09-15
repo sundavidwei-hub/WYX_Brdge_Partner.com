@@ -1,0 +1,8 @@
+services:
+  gateway:
+    environment:
+      WYX_ACME_EMAIL: ${WYX_ACME_EMAIL}
+    ports:
+      - "80:80"
+    volumes:
+      - ./Caddyfile.public:/etc/caddy/Caddyfile:ro

@@ -1,0 +1,115 @@
+OPS-010 | Cloud, Security, Privacy, and Continuity / 云、安全、隐私和连续性
+
+System Decommissioning and Data Exit
+
+系统退役和数据退出
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for system decommissioning and data exit within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+定义 CTOS 临床 SaaS 操作模型中系统退役和数据退出的受控、一致和可追踪要求，保护参与者的权利和安全、受监管数据的完整性、服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to CTOS production and supporting cloud services, applications, data, infrastructure, personnel, suppliers, and customer environments.
+
+适用于 CTOS 生产和支持云服务、应用程序、数据、基础设施、人员、供应商和客户环境。
+
+3. Responsibilities / 3.职责
+
+流程所有者（系统所有者/记录管理）：负责本SOP、充足的资源、受控实施、性能审查和及时修订。
+
+退役领导：协调导出、对账、访问终止、存档接受、处置、并正式关闭。
+
+服务所有者：仍然对服务风险、可用性、客户承诺、资源和生命周期决策负责。
+
+信息安全和隐私：定义保护控制、调查事件、提供通知建议并监控残余风险。
+
+云运营：实施批准的技术控制、保留日志和证据，并升级故障或未经授权的更改。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. The system owner initiates a retirement change identifying users, data, records, integrations, contracts, infrastructure, licenses, and dependencies.
+
+步骤 1。系统所有者启动退役变更，识别用户、数据、记录、集成、合同、基础设施、许可证和依赖关系。
+
+Step 2. Stakeholders assess retention, legal hold, migration, validation, privacy, security, customer commitments, and ability to retrieve historical records.
+
+步骤 2。利益相关者评估保留、合法保留、迁移、验证、隐私、安全、客户承诺以及检索历史记录的能力。
+
+Step 3. The approved plan defines final backup/export, reconciliation, archive format, metadata, access, verification, communications, rollback, and disposal.
+
+步骤 3。批准的计划定义最终备份/导出、协调、存档格式、元数据、访问、验证、通信、回滚和处置。
+
+Step 4. Data transfer and archive acceptance are tested for completeness, readability, integrity, relationships, signatures, and audit trails.
+
+步骤 4。数据传输和存档接受经过完整性、可读性、完整性、关系、签名和审计测试。跟踪。
+
+Step 5. Access, integrations, credentials, keys, resources, monitoring, and contracts are disabled or terminated in a controlled sequence.
+
+步骤 5。访问、集成、凭证、密钥、资源、监控和合同按受控顺序禁用或终止。
+
+Step 6. Closure documents owner acceptance, residual obligations, verified disposal, cost termination, and final configuration/record location.
+
+步骤 6。关闭文件所有者接受、剩余义务、经验证的处置、成本终止和最终配置/记录位置。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+NIST SP 800-88 Rev. 1，媒体清理指南
+
+21 CFR 第 11 部分和适用的监管记录保留要求
+
+QMS-003 偏差和不合格管理
+
+QMS-005 GxP 变更控制
+
+QMS-006质量风险管理
+
+OPS-001信息安全事件响应
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | OPS-010 / OPS-010 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | System Decommissioning and Data Exit / 系统退役和数据退出 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | System Owner / Records Management / 系统所有者/记录管理 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+Decommissioning plan/change / 退役计划/变更 | System Owner / Records Management / 系统所有者/记录管理 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Data export/reconciliation / 数据导出/对账 | System Owner / Records Management / 系统所有者/记录管理 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Access/resource termination evidence / 访问/资源终止证据 | System Owner / Records Management / 系统所有者/记录管理 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Archive/disposal and closure approval / 存档/处置和关闭批准 | System Owner / Records Management / 系统所有者/记录管理 | Approved service-management, security, or records repository / 批准的服务管理、安全或记录存储库 | Per the approved security/operations retention schedule and legal hold / 根据批准的安全/操作保留计划和合法持有
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查

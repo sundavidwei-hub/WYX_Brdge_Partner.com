@@ -1,0 +1,115 @@
+QMS-004 | Quality Management System / 质量管理体系
+
+Corrective and Preventive Action
+
+纠正和预防措施
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for corrective and preventive action within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+为 CTOS 临床 SaaS 运营模式中的纠正和预防措施定义受控、一致和可追溯的要求，保护参与者的权利和安全、受监管的数据完整性、服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to CTOS employees, contractors, controlled affiliates, and service providers performing or supporting regulated quality activities.
+
+适用于 CTOS执行或支持受监管质量活动的员工、承包商、受控附属公司和服务提供商。
+
+3. Responsibilities / 3.职责
+
+流程负责人（质量保证）：对本 SOP、足够的资源、受控实施、绩效审查和及时修订负责。
+
+CAPA负责人：实施批准的行动，提供客观证据，并支持预定义的有效性检查。
+
+质量保证：提供独立治理，确认合规性，批准质量决策并监控有效性。
+
+部门经理：提供合格的人员和资源，审查例外情况，并确保按时完成分配的操作。
+
+文档和记录所有者：创建可归属的记录，应用批准的元数据，并维护检索和保留控制。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. Quality Assurance opens a CAPA for significant or systemic issues identified through deviations, audits, complaints, metrics, risk reviews, or management review.
+
+步骤 1。质量保证针对通过偏差、审计、投诉、指标、风险审查或管理审查发现的重大或系统性问题启动 CAPA。
+
+Step 2. The CAPA team defines the problem, scope, interim controls, risk, and measurable target state.
+
+步骤 2。CAPA 团队定义问题、范围、临时控制、风险和可测量的目标状态。
+
+Step 3. Root-cause analysis uses evidence and an appropriate method; conclusions distinguish root causes, contributing factors, and unsupported possibilities.
+
+步骤 3。根本原因分析使用证据和适当的方法；结论区分根本原因、影响因素和不受支持的可能性。
+
+Step 4. The action plan addresses the verified cause, assigns accountable owners, defines deliverables and dates, and evaluates unintended consequences.
+
+步骤 4。行动计划解决已验证的原因，分配负责任的所有者，定义可交付成果和日期，并评估意外后果。
+
+Step 5. Owners implement actions under applicable change control and retain objective completion evidence.
+
+步骤 5。所有者在适用的变更控制下实施行动并保留客观的完成证据。
+
+Step 6. Quality Assurance performs a time-bound effectiveness check against predefined criteria and closes, extends, or reopens the CAPA.
+
+步骤 6。质量保证根据预定义的标准执行有时限的有效性检查，并关闭、扩展或重新开放 CAPA。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+ICH Q9(R1)，质量风险管理
+
+ICH E6(R3)，良好临床实践、原则和附件 1
+
+21 CFR 第 11 部分，电子记录；电子签名
+
+QMS-001 文件和记录控制
+
+QMS-003 偏差和不合格管理
+
+QMS-006质量风险管理
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | QMS-004 / QMS-004 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | Corrective and Preventive Action / 纠正和预防措施 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | Quality Assurance / 质量保证 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+CAPA plan / CAPA计划 | Quality Assurance / 质量保证 | Approved electronic quality management system (eQMS) / 批准的电子质量管理系统（eQMS） | Per the approved corporate retention schedule and legal hold / 根据批准的企业保留计划和合法保留
+
+Root-cause analysis / 根本原因分析 | Quality Assurance / 质量保证 | Approved electronic quality management system (eQMS) / 批准的电子质量管理系统（eQMS） | Per the approved corporate retention schedule and legal hold / 根据批准的企业保留计划和合法保留
+
+Implementation evidence / 实施证据 | Quality Assurance / 质量保证 | Approved electronic quality management system (eQMS) / 批准的电子质量管理系统（eQMS） | Per the approved corporate retention schedule and legal hold / 根据批准的企业保留计划和合法保留
+
+Effectiveness-check and closure record / 有效性检查和结束记录 | Quality Assurance / 质量保证 | Approved electronic quality management system (eQMS) / 批准的电子质量管理系统（eQMS） | Per the approved corporate retention schedule and legal hold / 根据批准的企业保留计划和合法保留
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查

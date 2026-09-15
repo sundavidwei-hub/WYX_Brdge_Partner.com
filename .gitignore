@@ -40,3 +40,9 @@ next-env.d.ts
 /.wrangler/
 /outputs/
 /work/
+
+# runtime logs
+*.log
+
+# runtime logs
+*.log

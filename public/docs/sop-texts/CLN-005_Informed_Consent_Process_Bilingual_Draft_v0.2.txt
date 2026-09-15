@@ -1,0 +1,117 @@
+CLN-005 | Clinical Operations / 临床操作
+
+Informed Consent Process
+
+知情同意流程
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for informed consent process within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+为 CTOS 临床 SaaS 内的知情同意流程定义受控、一致和可追溯的要求运营模式，保护参与者的权利和安全，受监管的数据完整性，服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to sponsor, CRO, investigator-site, and vendor personnel conducting CTOS-supported clinical studies from planning through archival.
+
+适用于申办者、CRO、研究者现场和供应商人员进行 CTOS 支持的临床研究（从规划到归档）。
+
+3. Responsibilities / 3.职责
+
+流程负责人（主要研究者/临床操作）：负责本 SOP、充足的资源、受控实施、绩效审查和及时修订。
+
+同意指定人员：在研究程序之前进行批准的同意讨论，确认理解并记录同意。
+
+赞助临床运营：维持研究监督，批准运营计划和决策，并升级影响参与者或数据的风险。
+
+主要研究者和现场工作人员：执行委托的研究活动，保护参与者，并维护准确的来源和基本记录。
+
+临床质量保证：独立监督 GCP 合规性、重大偏差、CAPA 和检查准备情况。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. Only the current ethics-approved consent materials may be used, and site staff verify language and version before discussion.
+
+步骤 1。只能使用当前经道德批准的同意材料，现场工作人员在讨论之前验证语言和版本。
+
+Step 2. A qualified delegated person explains the study, foreseeable risks, benefits, alternatives, confidentiality, compensation, contacts, and voluntary nature in understandable language.
+
+步骤 2。合格的受托人以可理解的语言解释研究、可预见的风险、好处、替代方案、保密性、补偿、联系方式和自愿性质。
+
+Step 3. The prospective participant receives sufficient opportunity to ask questions and decide without coercion or undue influence.
+
+步骤 3。潜在参与者有足够的机会提出问题并做出决定，而不会受到胁迫或不当的影响。
+
+Step 4. Consent is signed and dated by required parties before any study-specific procedure, with legally authorized representative or impartial witness processes used when applicable.
+
+步骤 4。在任何特定于研究的程序之前，由所需各方签署同意书并注明日期，并在适用时使用合法授权的代表或公正的证人程序。
+
+Step 5. A copy is provided to the participant and the process is documented in source records; corrections preserve the original entry and audit trail.
+
+步骤 5。向参与者提供副本，并将该过程记录在源记录中；更正保留原始条目和审核跟踪。
+
+Step 6. Re-consent is completed when new information or approved revisions require it, and exceptions are escalated as protocol deviations.
+
+步骤 6。当新信息或批准的修订需要时，完成重新同意，并且例外情况将作为协议偏差升级。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+ICH E6(R3)，知情同意条款
+
+21 CFR 第 50 部分，保护人类受试者
+
+欧盟临床试验法规 (EU) No 536/2014
+
+QMS-001 文件和记录控制
+
+QMS-002人员培训和资格
+
+QMS-003 偏差和不合格管理
+
+CLN-008试验主文件管理
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | CLN-005 / CLN-005 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | Informed Consent Process / 知情同意流程 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | Principal Investigator / Clinical Operations / 主要研究者/临床操作 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+Signed consent form / 签署同意书 | Principal Investigator / Clinical Operations / 主要研究者/临床操作 | Approved clinical trial system and/or trial master file (TMF) / 批准的临床试验系统和/或试验主文件（TMF） | For the applicable trial-retention period and legal hold / 适用的试验保留期和合法保留
+
+Source documentation / 源文档 | Principal Investigator / Clinical Operations / 主要研究者/临床操作 | Approved clinical trial system and/or trial master file (TMF) / 批准的临床试验系统和/或试验主文件（TMF） | For the applicable trial-retention period and legal hold / 适用的试验保留期和合法保留
+
+Consent version/accountability log / 同意版本/问责日志 | Principal Investigator / Clinical Operations / 主要研究者/临床操作 | Approved clinical trial system and/or trial master file (TMF) / 批准的临床试验系统和/或试验主文件（TMF） | For the applicable trial-retention period and legal hold / 适用的试验保留期和合法保留
+
+Re-consent or deviation record / 重新同意或偏差记录 | Principal Investigator / Clinical Operations / 主要研究者/临床操作 | Approved clinical trial system and/or trial master file (TMF) / 批准的临床试验系统和/或试验主文件（TMF） | For the applicable trial-retention period and legal hold / 适用的试验保留期和合法保留
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查

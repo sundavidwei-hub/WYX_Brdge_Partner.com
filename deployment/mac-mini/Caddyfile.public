@@ -1,0 +1,24 @@
+{
+	admin off
+	email {$WYX_ACME_EMAIL}
+}
+
+{$WYX_PUBLIC_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	reverse_proxy app:3000
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 25MiB
+			roll_keep 30
+		}
+		format json
+	}
+}

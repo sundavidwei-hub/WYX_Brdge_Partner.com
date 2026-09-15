@@ -1,0 +1,117 @@
+CSV-004 | Computerized System Validation / 计算机化系统验证
+
+Validation Testing and Evidence
+
+验证测试和证据
+
+1. Purpose / 1.目的
+
+To define controlled, consistent, and traceable requirements for validation testing and evidence within the CTOS clinical SaaS operating model, protecting participant rights and safety, regulated-data integrity, service reliability, and compliance.
+
+为 CTOS 临床 SaaS 操作模型中的验证测试和证据定义受控、一致和可追踪的要求，保护参与者的权利和安全、监管数据完整性、服务可靠性和合规性。
+
+2. Scope / 2.范围
+
+Applies to GxP-relevant configured, developed, hosted, or integrated computerized systems and the records and data they manage.
+
+适用于 GxP 相关的配置、开发、托管或集成计算机化系统及其管理的记录和数据。
+
+3. Responsibilities / 3.职责
+
+流程负责人（验证负责人）：对本 SOP、充足的资源、受控实施、性能审查和及时修订负责。
+
+测试领导和测试人员：维护批准的协议、客观证据、缺陷链接、重新测试结果和测试摘要。
+
+系统所有者：仍然对预期用途、验证状态、访问、生命周期决策和定期修订负责。审核。
+
+验证主管：计划和协调基于风险的验证、可追溯性、测试、偏差和批准证据。
+
+质量保证：独立批准验证策略、接受残余风险、放行和规范使用。
+
+所有人员和服务提供商：仅在指定权限内工作，遵循当前有效程序，创建同期记录，并及时报告异常情况。
+
+4. Procedure / 4.程序
+
+Step 1. The validation lead derives test coverage from approved requirements, risks, design, interfaces, and critical data flows.
+
+步骤 1。验证负责人从批准的测试覆盖率中得出测试覆盖率需求、风险、设计、接口和关键数据流。
+
+Step 2. Protocols define prerequisites, environment, data, steps, expected results, objective evidence, acceptance criteria, and tester independence where required.
+
+步骤 2。协议定义先决条件、环境、数据、步骤、预期结果、客观证据、验收标准和测试人员独立性（如果需要）。
+
+Step 3. Testers execute contemporaneously in the specified environment and record actual results, evidence, identity, and date.
+
+步骤 3。测试人员在指定环境中同时执行并记录实际结果、证据、身份和日期。
+
+Step 4. Unexpected results are documented as test deviations and investigated; evidence is never overwritten or recreated without traceability.
+
+步骤 4。意外结果被记录为测试偏差并进行调查；在没有可追溯性的情况下，证据永远不会被覆盖或重新创建。
+
+Step 5. Retesting occurs after approved correction and includes regression scope justified by impact analysis.
+
+步骤 5。在批准的纠正后进行重新测试，并包括通过影响分析证明合理的回归范围。
+
+Step 6. The summary report reconciles tests and deviations, confirms traceability and acceptance, and states residual limitations before release.
+
+步骤 6。总结报告协调测试和偏差，确认可追溯性和验收，并在发布前说明剩余限制。
+
+5. Exceptions and Escalation / 5.例外和升级
+
+Personnel shall stop or contain work when participant safety, data integrity, security, privacy, or service continuity may be at immediate risk. Departures from this SOP must be recorded promptly and managed under the applicable deviation, incident, CAPA, and change-control procedures. No undocumented exception is permitted.
+
+当参与者的安全、数据完整性、安保、隐私或服务连续性可能面临直接风险时，工作人员应停止或控制工作。必须及时记录偏离本 SOP 的情况，并根据适用的偏差、事件、CAPA 和变更控制程序进行管理。不允许无记录的例外情况。
+
+6. Required Records / 6。所需记录
+
+Record owners shall file records promptly with complete metadata, protect them from unauthorized alteration or deletion, and apply any legal hold before routine disposition.
+
+记录所有者应及时归档包含完整元数据的记录，保护它们免遭未经授权的更改或删除，并在常规处置之前应用任何合法保留。
+
+7. Performance and Review / 7.表现与回顾
+
+The Process Owner reviews timeliness, overdue actions, exceptions, recurring causes, and control effectiveness at the approved frequency. Material adverse trends are escalated to Quality Management Review and managed through risk, CAPA, or change control.
+
+流程所有者按批准的频率审查及时性、逾期操作、异常、重复发生的原因和控制有效性。重大不良趋势将升级为质量管理审查，并通过风险、CAPA 或变更控制进行管理。
+
+8. References / 8.参考文献
+
+21 CFR 第 11 部分，电子记录；电子签名
+
+欧盟 GMP 附件 11，计算机化系统
+
+ISPE GAMP 5，第二版，基于风险的方法，实现合规 GxP 计算机化系统
+
+QMS-001 文件和记录控制
+
+QMS-005 GxP 变更控制
+
+QMS-006质量风险管理
+
+CSV-001计算机化系统验证生命周期
+
+9. Revision and Approval / 9．修订和批准
+
+SOP ID / SOP ID | CSV-004 / CSV-004 | Version / 版本 | 0.2 Draft / 0.2草案
+
+Title / 标题 | Validation Testing and Evidence / 验证测试和证据 | Status / 状态 | DRAFT - NOT EFFECTIVE / 草案 - 无效
+
+Process Owner / 流程负责人 | Validation Lead / 验证负责人 | Effective Date / 生效日期 | Not effective - approval required / 无效 - 需要批准
+
+Approvers / 批准人 | Process Owner; Quality Assurance / 流程负责人；质量保证 | Review Cycle / 审核周期 | 24 months after effective date / 生效日期后 24 个月
+
+Required Record / 所需记录 | Responsible Owner / 责任所有人 | System of Record / 记录系统 | Retention / 保留
+
+Approved test protocols / 批准的测试协议 | Validation Lead / 验证负责人 | Approved validation lifecycle repository / 经批准的验证生命周期存储库 | For system life plus the approved post-retirement retention period / 针对系统寿命以及经批准的退休后保留期
+
+Executed evidence / 已执行的证据 | Validation Lead / 验证负责人 | Approved validation lifecycle repository / 经批准的验证生命周期存储库 | For system life plus the approved post-retirement retention period / 针对系统寿命以及经批准的退休后保留期
+
+Deviation/defect records / 偏差/缺陷记录 | Validation Lead / 验证负责人 | Approved validation lifecycle repository / 经批准的验证生命周期存储库 | For system life plus the approved post-retirement retention period / 针对系统寿命以及经批准的退休后保留期
+
+Traceability matrix and summary report / 可追溯性矩阵和总结报告 | Validation Lead / 验证负责人 | Approved validation lifecycle repository / 经批准的验证生命周期存储库 | For system life plus the approved post-retirement retention period / 针对系统寿命以及经批准的退休后保留期
+
+Version / 版本 | Change Summary / 更改摘要 | Author / Date / 作者/日期 | Approval / Date / 批准/日期
+
+0.1 / 0.1 | Initial English draft / 初始英文草案 | CTOS SOP Working Group / 20 June 2026 / CTOS 标准操作程序工作组 / 20 June 2026 | Not approved - superseded draft / 未批准 - 取代草案
+
+0.2 / 0.2 | Completed all fields and added paired English-Chinese content / 已完成所有字段并添加配对的中英内容 | CTOS SOP Working Group / 21 June 2026 / CTOS 标准操作程序工作组 / 21 June 2026 | Not approved - draft review required / 未批准 - 需要草稿审查
