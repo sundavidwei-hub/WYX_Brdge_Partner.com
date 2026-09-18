@@ -253,5 +253,52 @@
       location.assign("/platform");
     }
   </script>
+
+<script id="wyx-admin-overrides">
+(function(){
+  var REG=[
+    {key:"heroTitle",tag:"h1",def:"From great scienceto market value"},
+    {key:"heroLead",tag:"p.lead",def:"WYX bridges the value gap between biotechnology innovation and capital markets. We integrate clinical development strategy, global regulatory expertise, operational execution, and investor insight\u2014helping sponsors advance assets and helping investors identify their true potential."},
+    {key:"strategyTitle",tag:"h2",def:"Strategy and executionthat create asset value."},
+    {key:"svc1",tag:"h3",def:"Clinical development strategy"},
+    {key:"svc2",tag:"h3",def:"Global regulatory pathways"},
+    {key:"svc3",tag:"h3",def:"Execution and oversight"},
+    {key:"svc4",tag:"h3",def:"Asset diligence and capital support"},
+    {key:"engagementTitle",tag:"h3",def:"FFS, embedded FTE, or milestone-based partnership."},
+    {key:"chinaTitle",tag:"h3",def:"Experience across the United States and China."},
+    {key:"databasesTitle",tag:"h2",def:"Connected databasesfor better execution."},
+    {key:"closingTitle",tag:"h2",def:"Your science deserves a clear path forward."},
+    {key:"platformTitle",tag:"h2",def:"Connected work.Controlled access."}
+  ];
+  var CFG=null;
+  function norm(s){return (s||"").replace(/\s+/g," ").trim()}
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+  function findEl(tag,defText){
+    var els=document.querySelectorAll(tag);
+    for(var i=0;i<els.length;i++){if(norm(els[i].textContent)===defText)return els[i]}
+    return null;
+  }
+  function apply(){
+    if(!CFG)return;
+    var texts=CFG.texts||{};
+    REG.forEach(function(r){
+      var v=texts[r.key];
+      if(!v||!norm(v)||norm(v)===norm(r.def))return;
+      var el=findEl(r.tag,norm(r.def));
+      if(el)el.innerHTML=esc(v).replace(/\n/g,"<br>");
+    });
+    var style=document.getElementById("wyx-admin-style")||document.createElement("style");
+    style.id="wyx-admin-style";
+    var css="";
+    if(CFG.fonts&&CFG.fonts.heading)css+="h1,h2,h3{font-family:"+CFG.fonts.heading+" !important}";
+    if(CFG.fonts&&CFG.fonts.body)css+="body,input,button,select,textarea,p,li,small,td,th{font-family:"+CFG.fonts.body+" !important}";
+    style.textContent=css;
+    document.head.appendChild(style);
+  }
+  fetch("/api/site-content",{cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(c){if(c){CFG=c;apply()}}).catch(function(){});
+  var toggle=document.getElementById("langToggle");
+  if(toggle)toggle.addEventListener("click",function(){setTimeout(apply,80);setTimeout(apply,400)});
+})();
+</script>
 </body>
 </html>
