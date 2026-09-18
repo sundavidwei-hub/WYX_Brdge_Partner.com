@@ -1,0 +1,145 @@
+- generic [active] [ref=f1e1]:
+  - banner [ref=f1e2]:
+    - link "W WYX BRIDGE PARTNERS" [ref=f1e3] [cursor=pointer]:
+      - /url: "#top"
+      - generic [ref=f1e4]: W
+      - generic [ref=f1e5]:
+        - strong [ref=f1e6]: WYX
+        - generic [ref=f1e7]: BRIDGE PARTNERS
+    - navigation [ref=f1e8]:
+      - link "Services" [ref=f1e9] [cursor=pointer]:
+        - /url: "#services"
+      - link "Technology" [ref=f1e10] [cursor=pointer]:
+        - /url: "#platform"
+      - link "Contact" [ref=f1e11] [cursor=pointer]:
+        - /url: "#contact"
+    - button "中文" [ref=f1e12] [cursor=pointer]
+  - main [ref=f1e13]:
+    - generic [ref=f1e14]:
+      - generic [ref=f1e15]:
+        - generic [ref=f1e16]:
+          - paragraph [ref=f1e17]: WYX Bridge Partners
+          - heading [level=1] [ref=f1e18]:
+            - text: From great science
+            - emphasis [ref=f1e19]: to durable market value
+          - paragraph [ref=f1e20]: WYX bridges the value gap between biotechnology innovation and capital markets. We integrate clinical development strategy, global regulatory expertise, operational execution, and investor insight—helping sponsors advance assets and helping investors identify their true potential.
+          - link "WYX One Platform" [ref=f1e22] [cursor=pointer]:
+            - /url: /platform
+        - generic "WYX value bridge" [ref=f1e23]:
+          - generic [ref=f1e24]:
+            - text: 01 · Scientific promise
+            - strong [ref=f1e25]: Discover the potential
+            - generic [ref=f1e26]: Asset positioning and development opportunity
+          - generic [ref=f1e27]:
+            - text: 02 · Clinical & regulatory execution
+            - strong [ref=f1e28]: Build credible evidence
+            - generic [ref=f1e29]: Strategy, trials, quality, and global pathways
+          - generic [ref=f1e30]:
+            - text: 03 · Capital confidence
+            - strong [ref=f1e31]: Realize the value
+            - generic [ref=f1e32]: Due diligence, IPO readiness, and investment narrative
+      - generic [ref=f1e33]:
+        - generic [ref=f1e34]: Built for global development
+        - generic [ref=f1e35]: FDA
+        - generic [ref=f1e36]: CDE
+        - generic [ref=f1e37]: ICH-GCP
+        - generic [ref=f1e38]: US · China · Europe
+        - generic [ref=f1e39]: 连接科学价值与资本市场
+    - generic [ref=f1e40]:
+      - paragraph [ref=f1e41]: Our core services
+      - heading "Strategy and execution that create asset value." [level=2] [ref=f1e42]: Strategy and executionthat create asset value.
+      - paragraph [ref=f1e43]: WYX serves biotechnology sponsors and investors across the full clinical and capital journey—from Pre-IND strategy through NDA/BLA, financing, IPO, and strategic transactions.
+      - generic [ref=f1e44]:
+        - article [ref=f1e45]:
+          - generic [ref=f1e46]: 01 · SPONSORS
+          - heading "Clinical development strategy" [level=3] [ref=f1e47]
+          - paragraph [ref=f1e48]: Global development planning, Phase I–III trial design, RP2D and exposure-response strategy, protocol optimization, and product-development roadmaps.
+        - article [ref=f1e49]:
+          - generic [ref=f1e50]: 02 · REGULATORY
+          - heading "Global regulatory pathways" [level=3] [ref=f1e51]
+          - paragraph [ref=f1e52]: FDA, CDE, and EMA strategy; Pre-IND through NDA/BLA planning; breakthrough and expedited pathways; and high-value agency interactions.
+        - article [ref=f1e53]:
+          - generic [ref=f1e54]: 03 · OPERATIONS
+          - heading "Execution and oversight" [level=3] [ref=f1e55]
+          - paragraph [ref=f1e56]: Clinical operations, CRO and vendor governance, startup and enrollment acceleration, TMF/ISF quality, inspection readiness, and trial rescue.
+        - article [ref=f1e57]:
+          - generic [ref=f1e58]: 04 · INVESTORS
+          - heading "Asset diligence and capital support" [level=3] [ref=f1e59]
+          - paragraph [ref=f1e60]: Scientific and clinical due diligence, regulatory risk assessment, pipeline evaluation, IPO data-room readiness, roadshow materials, and investment narrative.
+      - generic [ref=f1e61]:
+        - article [ref=f1e62]:
+          - paragraph [ref=f1e63]: Flexible engagement
+          - heading "FFS, embedded FTE, or milestone-based partnership." [level=3] [ref=f1e64]
+          - paragraph [ref=f1e65]: Choose targeted project support, an expert extension of your internal team, or success-aligned work around critical development milestones.
+        - article [ref=f1e66]:
+          - paragraph [ref=f1e67]: US–China advantage
+          - heading "Experience across the United States and China." [level=3] [ref=f1e68]
+          - paragraph [ref=f1e69]: WYX combines global registration experience with practical knowledge of US and China regulatory, clinical, and commercial environments.
+    - generic [ref=f1e70]:
+      - generic [ref=f1e71]:
+        - paragraph [ref=f1e72]: Supporting technology
+        - heading "Connected databases for better execution." [level=2] [ref=f1e73]: Connected databasesfor better execution.
+      - paragraph [ref=f1e74]:
+        - generic [ref=f1e75]: Part of the WYX delivery model
+        - text: WYX One Platform supports our clinical and regulatory services by connecting data, documents, supply, safety, and trial operations. It is an enabling database layer—not a replacement for expert strategy, governance, and execution.
+      - generic [ref=f1e76]:
+        - article [ref=f1e77]:
+          - text: EDC
+          - heading "Electronic Data Capture" [level=3] [ref=f1e78]
+          - paragraph [ref=f1e79]: Clean data, controlled change, faster review.
+          - list [ref=f1e80]:
+            - listitem [ref=f1e81]: —Study and eCRF setup
+            - listitem [ref=f1e82]: —Edit checks and queries
+            - listitem [ref=f1e83]: —Signatures and audit history
+        - article [ref=f1e84]:
+          - text: PV
+          - heading "Pharmacovigilance" [level=3] [ref=f1e85]
+          - paragraph [ref=f1e86]: Connect safety intake to action and evidence.
+          - list [ref=f1e87]:
+            - listitem [ref=f1e88]: —AE and SAE workflows
+            - listitem [ref=f1e89]: —SUSAR classification
+            - listitem [ref=f1e90]: —Medical review and reporting
+        - article [ref=f1e91]:
+          - text: eTMF
+          - heading "Trial Master File" [level=3] [ref=f1e92]
+          - paragraph [ref=f1e93]: Inspection readiness from study start.
+          - list [ref=f1e94]:
+            - listitem [ref=f1e95]: —DIA zone completeness
+            - listitem [ref=f1e96]: —Filing and quality review
+            - listitem [ref=f1e97]: —Controlled traceability
+        - article [ref=f1e98]:
+          - text: IWRS
+          - heading "Randomization & Supply" [level=3] [ref=f1e99]
+          - paragraph [ref=f1e100]: Right treatment, right site, right time.
+          - list [ref=f1e101]:
+            - listitem [ref=f1e102]: —Blinded randomization
+            - listitem [ref=f1e103]: —Kit inventory and dispensing
+            - listitem [ref=f1e104]: —Shipment and resupply control
+        - article [ref=f1e105]:
+          - text: CTMS
+          - heading "Trial Management" [level=3] [ref=f1e106]
+          - paragraph [ref=f1e107]: One view of sites, milestones, and risk.
+          - list [ref=f1e108]:
+            - listitem [ref=f1e109]: —Study and site oversight
+            - listitem [ref=f1e110]: —Monitoring and CAPA
+            - listitem [ref=f1e111]: —Milestones and vendors
+    - paragraph [ref=f1e112]: WYX software is a functional product foundation. Regulated production use requires configuration, validation, security controls, SOPs, training, infrastructure qualification, and study-specific UAT.
+    - generic [ref=f1e113]:
+      - generic [ref=f1e114]:
+        - paragraph [ref=f1e115]: Build the bridge
+        - heading "Your science deserves a clear route forward." [level=2] [ref=f1e116]
+      - generic [ref=f1e117]:
+        - paragraph [ref=f1e118]: Tell us where your asset is today. We will help frame the clinical, operational, and technology path to its next value milestone.
+        - generic [ref=f1e119]:
+          - textbox "Your name" [ref=f1e120]
+          - textbox "Work email" [ref=f1e121]
+          - combobox [ref=f1e122]:
+            - option "Unified WYX platform" [selected]
+            - option "Clinical development services"
+            - option "Investor due diligence"
+          - textbox "How can WYX help?" [ref=f1e123]
+          - button "Send inquiry ↗" [ref=f1e124] [cursor=pointer]
+  - contentinfo [ref=f1e126]:
+    - generic [ref=f1e127]: WYX Bridge Partners · Clinical development, connected.
+    - generic [ref=f1e128]: © 2026 WYX Bridge Partners
+  - status [ref=f1e129]
