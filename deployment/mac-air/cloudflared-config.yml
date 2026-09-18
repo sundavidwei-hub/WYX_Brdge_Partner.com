@@ -5,4 +5,6 @@ ingress:
     service: http://127.0.0.1:3000
   - hostname: www.wuyougucare.cn
     service: http://127.0.0.1:3000
+  - hostname: training.wuyougucare.cn
+    service: http://[::1]:3001
   - service: http_status:404
