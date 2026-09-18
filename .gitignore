@@ -46,3 +46,7 @@ next-env.d.ts
 
 # runtime logs
 *.log
+
+# browser test artifacts
+.playwright-cli/
+*.playwright.yaml
