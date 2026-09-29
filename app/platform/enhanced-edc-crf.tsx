@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import LymphomaAssessment from "./lymphoma-assessment";
 import { PhysicalExamForm, VisitCompletionWorkflow } from "./master-edc-workflow";
+import { ItemQueryButton, queriesFor, type EdcQuery } from "./edc-item-query";
+import { fileVisitDocument, type FilingResult } from "./etmf-filing";
+import { extractLabValues, extractPdfText } from "./pdf-extract";
+import { visitPdfControlStatus } from "./visit-pdf-controls";
 
 type SelectedEdc = {
   site: string;
@@ -31,6 +35,7 @@ type Props = {
   onOpenVisit?: (visit: string) => void;
   onCreateUnscheduled?: (date: string, reason: string, assessments: string[]) => void;
   onDiscontinue?: (reason: string) => void;
+  onOpenEtmf?: () => void;
 };
 
 type RangeDefinition = {
@@ -171,8 +176,14 @@ const isEligibility = (selected: SelectedEdc) =>
 
 const isLog = (form: string) => logForms.some(label => form.includes(label));
 
-export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave, availableVisits = [], onOpenVisit, onCreateUnscheduled, onDiscontinue }: Props) {
+export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow = "Draft", onWorkflowChange, onEligibilityApproved, screeningRecord, onScreeningSave, availableVisits = [], onOpenVisit, onCreateUnscheduled, onDiscontinue, onOpenEtmf }: Props) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [formQueries, setFormQueries] = useState<EdcQuery[]>([]);
+  const [queryRevision, setQueryRevision] = useState(0);
+  const [extracting, setExtracting] = useState(false);
+  const [extraction, setExtraction] = useState<{ fileName: string; filled: { label: string; value: string }[]; at: string } | null>(null);
+  const [filing, setFiling] = useState<FilingResult | null>(null);
+  const [uploadError, setUploadError] = useState("");
   const [records, setRecords] = useState<LogRecord[]>([]);
   const [deletedRecords,setDeletedRecords]=useState<LogRecord[]>([]);
   const [auditEvents,setAuditEvents]=useState<AuditEvent[]>([]);
@@ -250,6 +261,48 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     setUploadedFile("");
     setLabContext({age:"",weight:"",sex:"Male"});
   }, [selected.site, selected.subject, selected.visit, selected.form, trial, initialWorkflow, screeningRecord, logStorageKey]);
+
+  useEffect(() => {
+    setFormQueries(queriesFor(trial, selected.subject, selected.form));
+  }, [queryRevision, trial, selected.subject, selected.form]);
+
+  const visitPdf = visitPdfControlStatus(trial, role, selected.site);
+
+  const handleVisitSourceUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setUploadedFile(file.name);
+    setExtracting(true);
+    setUploadError("");
+    setExtraction(null);
+    setFiling(null);
+    try {
+      const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      let filled: { label: string; value: string }[] = [];
+      if (isPdf) {
+        const text = await extractPdfText(file);
+        filled = extractLabValues(text, kind === "vital" ? ["Height", "Weight", ...rangeRows.map(row => row.label)] : rangeRows.map(row => row.label));
+      } else {
+        setUploadError("Only PDF documents are extracted automatically. Other file types are attached for source verification only.");
+      }
+      setValues(current => {
+        const next = { ...current };
+        for (const item of filled) {
+          if (item.label === "BMI") continue;
+          next[item.label] = item.value;
+        }
+        return next;
+      });
+      setExtraction({ fileName: file.name, filled, at: new Date().toLocaleString() });
+      const filed = await fileVisitDocument({ trial, site: selected.site, subjectId: selected.subject, visit: selected.visit, form: selected.form, originalName: file.name, filedBy: role.toUpperCase(), file });
+      setFiling(filed);
+    } catch (error) {
+      setUploadError(error instanceof Error ? `PDF processing failed: ${error.message}` : "PDF processing failed. Attach the document for source verification and contact the administrator.");
+    } finally {
+      setExtracting(false);
+    }
+  };
 
   const changeWorkflow = (next: string) => {
     setWorkflow(next);
@@ -508,22 +561,44 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
         <span className="enhanced-status">{workflow}</span>
       </header>
 
+      {formQueries.filter(query => query.status !== "Closed").length > 0 && (
+        <section className="form-query-strip">
+          <b>{formQueries.filter(query => query.status !== "Closed").length} open data quer{formQueries.filter(query => query.status !== "Closed").length === 1 ? "y" : "ies"} on this form</b>
+          {formQueries.filter(query => query.status !== "Closed").map(query => <span key={query.id}><b>{query.id}</b> {query.field} · <em>{query.status}</em></span>)}
+          <button type="button" onClick={() => setQueryRevision(current => current + 1)}>Refresh</button>
+        </section>
+      )}
+
       {rangeRows.length > 0 && (
         <section className="enhanced-card">
           <div className="card-head">
-            <div><h2>{kind==="vital"?"Vital Signs":kind==="hematology"?"CBC / Hematology":kind==="chemistry"?"Serum Chemistry":kind==="coagulation"?"Coagulation":"Validated clinical measurements"}</h2><p>Normal ranges are preloaded. Key laboratory parameters are automatically graded using the configured CTCAE v5.0 thresholds.</p></div>
-            <label className="upload-control">Upload Lab Report
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={event => setUploadedFile(event.target.files?.[0]?.name || "")} />
-            </label>
+            <div><h2>{kind==="vital"?"Vital Signs":kind==="hematology"?"CBC / Hematology":kind==="chemistry"?"Serum Chemistry":kind==="coagulation"?"Coagulation":"Validated clinical measurements"}</h2><p>Normal ranges are preloaded. Key laboratory parameters are automatically graded using the configured CTCAE v5.0 thresholds. A data query can be raised on any single item.</p></div>
+            {visitPdf.allowed
+              ? <label className="upload-control">Upload Visit PDF — extract &amp; file to eTMF
+                  <input type="file" accept="application/pdf" onChange={event => void handleVisitSourceUpload(event)} />
+                </label>
+              : <span className="upload-disabled" title={visitPdf.reason}>PDF extraction off</span>}
           </div>
           <div className="master-form-grid">
             <label>Assessment Performed?<select><option>Yes</option><option>No</option></select></label><label>Assessment / Collection Date *<input type="date"/></label>
             {kind==="vital"&&<><label>Height (cm) {selected.visit.toLowerCase().includes("screen")?"*":"— carried from screening"}<input type="number" value={values.Height||""} onChange={event=>{const height=event.target.value;setValues(current=>({...current,Height:height}));window.localStorage.setItem(`wyx-height/${trial}/${selected.subject}`,height);}} readOnly={!selected.visit.toLowerCase().includes("screen")} placeholder={!selected.visit.toLowerCase().includes("screen")?"Screening height":""}/></label><label>Weight (kg) *<input type="number" value={values.Weight||""} onChange={event=>setValues(current=>({...current,Weight:event.target.value}))}/></label><label>BMI (kg/m²) — auto-calculated<input value={bmi} readOnly className={bmi&&(Number(bmi)<18.5||Number(bmi)>30)?"calculated-warning":""}/></label></>}
             {kind==="chemistry"&&<><label>Age<input type="number" value={labContext.age} onChange={event=>setLabContext(current=>({...current,age:event.target.value}))}/></label><label>Current Weight (kg)<input type="number" value={labContext.weight} onChange={event=>setLabContext(current=>({...current,weight:event.target.value}))}/></label><label>Sex<select value={labContext.sex} onChange={event=>setLabContext(current=>({...current,sex:event.target.value}))}><option>Male</option><option>Female</option></select></label><label>Creatinine Clearance (mL/min) — Cockcroft-Gault<input value={creatinineClearance} readOnly/></label></>}
           </div>
-          {uploadedFile && <p className="upload-preview">Attached source: <b>{uploadedFile}</b> · ready for preview and version tracking</p>}
+          {uploadedFile && <p className="upload-preview">Attached source: <b>{uploadedFile}</b>{visitPdf.allowed?" · extracted values are filed automatically to eTMF at subject level":""}</p>}
+          {extracting && <p className="extraction-status working">Extracting values from {uploadedFile} and filing the document to eTMF…</p>}
+          {extraction && <div className="extraction-summary">
+            <b>PDF data extraction · {extraction.fileName}</b>
+            <p>{extraction.filled.length ? `${extraction.filled.length} item${extraction.filled.length === 1 ? "" : "s"} extracted and filled at ${extraction.at}: ${extraction.filled.map(item => `${item.label} ${item.value}`).join(" · ")}` : "No recognizable parameter values were found in this PDF — verify the document layout and enter the values manually."}</p>
+          </div>}
+          {filing && <div className="etmf-filing-result">
+            <b>Filed to eTMF at subject level</b>
+            <p>{filing.studyCode} / {filing.siteNumber} / {filing.subjectNumber} · <b>{filing.doc.name}</b> — {filing.createdSubject ? "study, site, and subject folders were generated automatically on first filing" : "filed into the existing subject folder"}</p>
+            {onOpenEtmf && <button type="button" onClick={onOpenEtmf}>Open eTMF</button>}
+          </div>}
+          {uploadError && <p className="extraction-status error" role="alert">{uploadError}</p>}
+          {extraction === null && !extracting && !uploadError && visitPdf.allowed && <p className="extraction-status hint">Administrator-enabled function: upload the visit PDF to extract the reported values into this form and file the source document to eTMF automatically.</p>}
           <div className="range-table">
-            <div className="range-header"><b>Parameter</b><b>Normal range</b><b>Value</b><b>CTCAE Grade</b><b>Validation</b></div>
+            <div className="range-header"><b>Parameter</b><b>Normal range</b><b>Value</b><b>CTCAE Grade</b><b>Validation</b><b>Query</b></div>
             {rangeRows.map(row => {
               const rawValue=row.label==="BMI"?bmi:(values[row.label]||"");
               const warning = row.label==="BMI"?(rawValue&&(Number(rawValue)<18.5||Number(rawValue)>30)?"Outside normal range - verify and comment":""):warningFor(row);
@@ -533,6 +608,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
                 <input type="number" step="any" value={rawValue} readOnly={row.label==="BMI"} onChange={event => setValues(current => ({ ...current, [row.label]: event.target.value }))} />
                 <span className={`grade grade-${ctcaeGradeFor(row.label,rawValue)}`}>{kind==="hematology"||kind==="chemistry"?ctcaeGradeFor(row.label,rawValue):"N/A"}</span>
                 <span className="range-result">{warning || (rawValue ? "Within range" : "Awaiting value")}</span>
+                <span className="range-query"><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field={row.label} role={role} /></span>
               </div>;
             })}
           </div>
@@ -541,7 +617,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
         </section>
       )}
 
-      {isPhysicalExamForm&&<PhysicalExamForm/>}
+      {isPhysicalExamForm&&<PhysicalExamForm trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} role={role}/>}
 
       {isLog(selected.form) && (
         <section className={`enhanced-card ${canEditCurrentLog?"":"review-only"}`}>
@@ -552,11 +628,11 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           {!canEditCurrentLog&&<p className="read-only-notice">Review mode: records are read-only. Select an AE or SAE to review its details and add a comment or query. Only the CRC assigned to {selected.site} may edit the clinical record.</p>}
           {isLymphomaForm ? <LymphomaAssessment editable={canEditCurrentLog}/> : isTumorForm ? <div className="tumor-form">
             <fieldset><legend>A. RECIST 1.1 Assessment</legend>
-              <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select></label>
+              <label>Assessment Performed? *<select value={tumorMeta.performed} onChange={event => setTumorMeta(current => ({...current,performed:event.target.value}))}><option>Yes</option><option>No</option></select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Tumor Assessment Performed" role={role} label="Q" /></label>
               {tumorMeta.performed === "No" && <label>If No, Reason<input value={tumorMeta.reason} onChange={event => setTumorMeta(current => ({...current,reason:event.target.value}))} /></label>}
-              <label>Assessment Date *<input type="date" value={tumorMeta.date} onChange={event => setTumorMeta(current => ({...current,date:event.target.value}))} /></label>
-              <label>Timepoint<select value={tumorMeta.timepoint} onChange={event => setTumorMeta(current => ({...current,timepoint:event.target.value}))}>{["Screening / Baseline","Week 6","Week 12","Week 18","Week 24","Week 30","Week 36","Week 42","Week 48","End of Treatment","PD Repeat","Unscheduled"].map(item => <option key={item}>{item}</option>)}</select></label>
-              <label>Imaging Method<select value={tumorMeta.method} onChange={event => setTumorMeta(current => ({...current,method:event.target.value}))}><option>Contrast-enhanced CT</option><option>Non-contrast CT</option><option>Contrast-enhanced MRI</option><option>MRI</option><option>Bone Scan</option><option>Chest X-ray</option><option>Other</option></select></label>
+              <label>Assessment Date *<input type="date" value={tumorMeta.date} onChange={event => setTumorMeta(current => ({...current,date:event.target.value}))} /><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Tumor Assessment Date" role={role} label="Q" /></label>
+              <label>Timepoint<select value={tumorMeta.timepoint} onChange={event => setTumorMeta(current => ({...current,timepoint:event.target.value}))}>{["Screening / Baseline","Week 6","Week 12","Week 18","Week 24","Week 30","Week 36","Week 42","Week 48","End of Treatment","PD Repeat","Unscheduled"].map(item => <option key={item}>{item}</option>)}</select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Tumor Assessment Timepoint" role={role} label="Q" /></label>
+              <label>Imaging Method<select value={tumorMeta.method} onChange={event => setTumorMeta(current => ({...current,method:event.target.value}))}><option>Contrast-enhanced CT</option><option>Non-contrast CT</option><option>Contrast-enhanced MRI</option><option>MRI</option><option>Bone Scan</option><option>Chest X-ray</option><option>Other</option></select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Tumor Imaging Method" role={role} label="Q" /></label>
               <label>Baseline Sum of Diameters (mm)<input type="number" min="0" value={tumorMeta.baselineSum} onChange={event => setTumorMeta(current => ({...current,baselineSum:event.target.value}))} placeholder="Auto from baseline if blank" /></label>
               <label>Nadir Sum of Diameters (mm)<input type="number" min="0" value={tumorMeta.nadirSum} onChange={event => setTumorMeta(current => ({...current,nadirSum:event.target.value}))} placeholder="Auto from prior assessments if blank" /></label>
             </fieldset>
@@ -728,7 +804,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
               <div className="log-record-main clickable-record" role="button" tabIndex={0} onClick={()=>selectRecord(record)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectRecord(record)}}}><span>{record.id}</span><span>{record.term}{record.serious === "Yes" && <small className="sae-badge">SAE</small>}<small>{record.onset&&`Onset ${record.onset} · `}{record.relationship} · {record.action} · {record.outcome}</small>{record.serious==="Yes"&&<small>{String(record.details?.expectedness||"")} · {String(record.details?.susar||"No")} SUSAR · {String(record.details?.pvSyncStatus||"Ready for PV synchronization")}</small>}{record.comment&&<small>CRC: {record.comment}</small>}</span><span>{record.grade}</span><span>{record.status}</span><span>{selectedRecordId===record.id?"Close":canEditAe?"Open / Edit":"Review"}</span></div>
               {(!isAeForm||selectedRecordId===record.id)&&<div className="record-review-panel">
                 {isAeForm&&<div className="ae-review-details"><h4>Complete AE / SAE Record Details</h4><p><b>AE / SAE term</b><span>{record.term}</span></p><p><b>CTCAE grade</b><span>{record.grade}</span></p><p><b>Status</b><span>{record.status}</span></p><p><b>Onset</b><span>{record.onset||"—"}</span></p><p><b>Serious</b><span>{record.serious}</span></p><p><b>Relationship</b><span>{record.relationship||"—"}</span></p><p><b>Action taken</b><span>{record.action||"—"}</span></p><p><b>Outcome</b><span>{record.outcome||"—"}</span></p><p><b>Clinical comments</b><span>{record.comment||"—"}</span></p>{Object.entries(record.details||{}).filter(([key,value])=>key!=="pvSyncStatus"&&value!==""&&value!==null&&value!==undefined&&(!Array.isArray(value)||value.length>0)).map(([key,value])=><p key={key}><b>{detailLabel(key)}</b><span>{detailValue(value)}</span></p>)}<p><b>PV synchronization status</b><span>{String(record.details?.pvSyncStatus||"EDC only")}</span></p>{canSoftDeleteAe&&<div className="record-edit-actions"><span>{canEditAe?"Selected record is editable in the form above.":"Administrator control: clinical data remain read-only; deletion is recoverable and audited."}</span><button type="button" onClick={()=>deleteRecord(record.id)}>Soft Delete</button></div>}</div>}
-                <div className="review-thread"><h4>Review Comments and Queries</h4>{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}{!(record.reviewComments||[]).length&&<p>No review comments yet.</p>}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
+                <div className="review-thread"><h4>Review Comments and Queries</h4><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field={`${selected.form} record #${record.id} — ${record.term}`} role={role} />{(record.reviewComments||[]).map((comment,index)=><p key={`${record.id}-${index}`}>{comment}</p>)}{!(record.reviewComments||[]).length&&<p>No review comments yet.</p>}<div><input value={reviewDrafts[record.id]||""} onChange={event=>setReviewDrafts(current=>({...current,[record.id]:event.target.value}))} placeholder="Write review comment or query"/><button onClick={()=>addReviewComment(record.id)}>Add Comment</button></div></div>
               </div>}
             </div>)}
           </div>{isAeForm&&<details className="audit-trail"><summary>AE Audit Trail ({auditEvents.length}) · Recoverable deleted records ({deletedRecords.length})</summary><div className="audit-content"><section><h4>Append-only action history</h4>{auditEvents.length===0?<p>No audited AE actions yet.</p>:auditEvents.slice().reverse().map(event=><p key={event.id}><b>{event.action} · AE #{event.recordId}</b><span>{event.actor} · {new Date(event.timestamp).toLocaleString()}</span><small>{event.detail}</small></p>)}</section><section><h4>Deleted records retained for recovery</h4>{deletedRecords.length===0?<p>No deleted AE/SAE records.</p>:deletedRecords.map(record=><div className="deleted-record" key={record.id}><span><b>AE #{record.id} · {record.term}</b><small>{record.serious==="Yes"?"SAE":"AE"} · Grade {record.grade} · {record.status}</small></span>{(role==="admin"||role==="dm")?<button type="button" onClick={()=>restoreRecord(record.id)}>Restore</button>:<em>Recovery restricted</em>}</div>)}</section></div></details>}</>}
@@ -745,17 +821,17 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
           <p>CRC must complete every required demographic field and answer Yes or No for every criterion. The completion box is checked automatically when an answer is recorded.</p>
           <fieldset className="demographics-grid">
             <legend>Subject demographics</legend>
-            <label>Subject Initials *<input value={demographics.initials} onChange={event => setDemographics(current => ({...current, initials: event.target.value}))} disabled={role === "medical"} /></label>
-            <label>Date of Birth *<input type="date" value={demographics.birthDate} onChange={event => setDemographics(current => ({...current, birthDate: event.target.value}))} disabled={role === "medical"} /></label>
-            <label>Sex at Birth *<select value={demographics.sex} onChange={event => setDemographics(current => ({...current, sex: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Female</option><option>Male</option><option>Intersex</option><option>Unknown</option></select></label>
-            <label>Race *<select value={demographics.race} onChange={event => setDemographics(current => ({...current, race: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Asian</option><option>Black or African American</option><option>White</option><option>American Indian or Alaska Native</option><option>Native Hawaiian or Other Pacific Islander</option><option>Other</option></select></label>
-            <label>Ethnicity *<select value={demographics.ethnicity} onChange={event => setDemographics(current => ({...current, ethnicity: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Hispanic or Latino</option><option>Not Hispanic or Latino</option><option>Not reported</option><option>Unknown</option></select></label>
+            <label>Subject Initials *<input value={demographics.initials} onChange={event => setDemographics(current => ({...current, initials: event.target.value}))} disabled={role === "medical"} /><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Subject Initials" role={role} label="Q" /></label>
+            <label>Date of Birth *<input type="date" value={demographics.birthDate} onChange={event => setDemographics(current => ({...current, birthDate: event.target.value}))} disabled={role === "medical"} /><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Date of Birth" role={role} label="Q" /></label>
+            <label>Sex at Birth *<select value={demographics.sex} onChange={event => setDemographics(current => ({...current, sex: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Female</option><option>Male</option><option>Intersex</option><option>Unknown</option></select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Sex at Birth" role={role} label="Q" /></label>
+            <label>Race *<select value={demographics.race} onChange={event => setDemographics(current => ({...current, race: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Asian</option><option>Black or African American</option><option>White</option><option>American Indian or Alaska Native</option><option>Native Hawaiian or Other Pacific Islander</option><option>Other</option></select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Race" role={role} label="Q" /></label>
+            <label>Ethnicity *<select value={demographics.ethnicity} onChange={event => setDemographics(current => ({...current, ethnicity: event.target.value}))} disabled={role === "medical"}><option value="">Select</option><option>Hispanic or Latino</option><option>Not Hispanic or Latino</option><option>Not reported</option><option>Unknown</option></select><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Ethnicity" role={role} label="Q" /></label>
           </fieldset>
           <div className="criteria-list">
             <div className="criteria-heading"><b>Done</b><b>Protocol criterion</b><b>Answer</b><b>CRC comment</b></div>
             {criteria.map((criterion, index) => <div className="criterion-row" key={criterion}>
               <input type="checkbox" checked={Boolean(criteriaAnswers[index])} readOnly aria-label={`Criterion ${index + 1} completed`} />
-              <span><b>{index + 1}.</b> {criterion}</span>
+              <span><b>{index + 1}.</b> {criterion} <ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field={`I/E Criterion ${index + 1}`} role={role} /></span>
               <span className="yes-no">
                 <label><input type="checkbox" checked={criteriaAnswers[index] === "Yes"} onChange={() => setCriteriaAnswers(current => ({...current, [index]: "Yes"}))} disabled={role === "medical"} />Yes</label>
                 <label><input type="checkbox" checked={criteriaAnswers[index] === "No"} onChange={() => setCriteriaAnswers(current => ({...current, [index]: "No"}))} disabled={role === "medical"} />No</label>
@@ -777,11 +853,11 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
       {!rangeRows.length && !isLog(selected.form) && !isEligibility(selected) && !isPhysicalExamForm && (
         <section className="enhanced-card standard-crf">
           <h2>Protocol CRF</h2>
-          <label>Assessment performed?<select><option>Yes</option><option>No</option><option>Not applicable</option></select></label>
-          <label>Assessment / event date<input type="date" /></label>
-          <label>Result or status<textarea placeholder="Enter protocol-required result" /></label>
-          <label>Clinically significant?<select><option>No</option><option>Yes</option></select></label>
-          <label>Comments<textarea /></label>
+          <label><span><b>Assessment performed?</b><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Assessment performed" role={role} label="Q" /></span><select><option>Yes</option><option>No</option><option>Not applicable</option></select></label>
+          <label><span><b>Assessment / event date</b><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Assessment / event date" role={role} label="Q" /></span><input type="date" /></label>
+          <label><span><b>Result or status</b><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Result or status" role={role} label="Q" /></span><textarea placeholder="Enter protocol-required result" /></label>
+          <label><span><b>Clinically significant?</b><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Clinically significant" role={role} label="Q" /></span><select><option>No</option><option>Yes</option></select></label>
+          <label><span><b>Comments</b><ItemQueryButton trial={trial} site={selected.site} subject={selected.subject} visit={selected.visit} form={selected.form} field="Comments" role={role} label="Q" /></span><textarea /></label>
           <footer><button>Save Draft</button><button className="submit-review">Submit</button><button>Open Query</button></footer>
         </section>
       )}

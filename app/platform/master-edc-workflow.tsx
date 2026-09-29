@@ -1,24 +1,79 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ItemQueryButton } from "./edc-item-query";
+import { fileVisitDocument, type FilingResult } from "./etmf-filing";
+import { extractExamFindings, extractPdfText } from "./pdf-extract";
+import { visitPdfControlStatus } from "./visit-pdf-controls";
 
 const bodySystems = ["Appearance","Skin","Eye","Ear / Nose / Throat","Head / Neck","Heart","Chest / Lung","Abdomen","Extremities","Lymph Nodes","Musculoskeletal","Neurological","Other"];
 const unscheduledReasons = ["Adverse Event","Serious Adverse Event","Laboratory Abnormality","ECG Abnormality","Clinical Concern","Subject Request","Sponsor Request","Other"];
 const unscheduledAssessments = ["Physical Examination","Vital Signs","ECOG Performance Status","12-Lead ECG","Hematology","Serum Chemistry","Adverse Event Assessment"];
 
-export function PhysicalExamForm() {
+type PhysicalExamProps = {
+  trial: string;
+  site: string;
+  subject: string;
+  visit: string;
+  form: string;
+  role: string;
+};
+
+export function PhysicalExamForm({trial, site, subject, visit, form, role}: PhysicalExamProps) {
   const [performed,setPerformed]=useState("Yes");
   const [examDate,setExamDate]=useState("");
   const [ecog,setEcog]=useState("");
   const [rows,setRows]=useState<Record<string,{result:string;comment:string}>>(()=>Object.fromEntries(bodySystems.map(system=>[system,{result:"",comment:""}])));
+  const [examFileName,setExamFileName]=useState("");
+  const [extracting,setExtracting]=useState(false);
+  const [examSummary,setExamSummary]=useState("");
+  const [examError,setExamError]=useState("");
+  const [examFiling,setExamFiling]=useState<FilingResult|null>(null);
   const incomplete=performed==="Yes"&&(!examDate||!ecog||bodySystems.some(system=>!rows[system].result||(rows[system].result==="Abnormal - CS"&&!rows[system].comment)));
+  const visitPdf=visitPdfControlStatus(trial,role,site);
+  const handleExamUpload=async(event: React.ChangeEvent<HTMLInputElement>)=>{
+    const file=event.target.files?.[0];
+    event.target.value="";
+    if(!file)return;
+    setExamFileName(file.name);
+    setExtracting(true);
+    setExamError("");
+    setExamSummary("");
+    setExamFiling(null);
+    try{
+      const text=await extractPdfText(file);
+      const findings=extractExamFindings(text);
+      if(findings.performed)setPerformed(findings.performed);
+      if(findings.examDate)setExamDate(findings.examDate);
+      if(findings.ecog)setEcog(findings.ecog);
+      setRows(current=>{
+        const next={...current};
+        for(const [system,finding] of Object.entries(findings.systems)){
+          if(next[system])next[system]={...next[system],...finding};
+        }
+        return next;
+      });
+      const filled=[findings.examDate?`Exam Date ${findings.examDate}`:"",findings.ecog?`ECOG ${findings.ecog}`:"",...Object.entries(findings.systems).map(([system,finding])=>`${system}: ${finding.result}${finding.comment?` (${finding.comment})`:""}`)].filter(Boolean);
+      setExamSummary(filled.length?`${filled.length} item${filled.length===1?"":"s"} extracted and filled at ${new Date().toLocaleString()}: ${filled.join(" · ")}`:"No physical examination findings were recognized in this PDF — enter the examination manually.");
+      const filed=await fileVisitDocument({trial,site,subjectId:subject,visit,form,originalName:file.name,filedBy:role.toUpperCase(),file});
+      setExamFiling(filed);
+    }catch(error){
+      setExamError(error instanceof Error?`PDF processing failed: ${error.message}`:"PDF processing failed. Attach the document for source verification and contact the administrator.");
+    }finally{
+      setExtracting(false);
+    }
+  };
   return <section className="enhanced-card master-exam">
-    <div className="card-head"><div><h2>Physical Examination and ECOG</h2><p>All 13 body systems are reviewed. A description is required for clinically significant findings.</p></div><span className={incomplete?"master-pending":"master-complete"}>{incomplete?"Incomplete":"Complete"}</span></div>
+    <div className="card-head"><div><h2>Physical Examination and ECOG</h2><p>All 13 body systems are reviewed. A description is required for clinically significant findings. A data query can be raised on any single item.</p></div>{visitPdf.allowed?<label className="upload-control">Upload Physical Exam PDF<input type="file" accept="application/pdf" onChange={event=>void handleExamUpload(event)} /></label>:<span className="upload-disabled" title={visitPdf.reason}>PDF extraction off</span>}<span className={incomplete?"master-pending":"master-complete"}>{incomplete?"Incomplete":"Complete"}</span></div>
+    {extracting&&<p className="extraction-status working">Extracting physical examination findings from {examFileName} and filing the document to eTMF…</p>}
+    {examSummary&&<div className="extraction-summary"><b>PDF data extraction · {examFileName}</b><p>{examSummary}</p></div>}
+    {examFiling&&<div className="etmf-filing-result"><b>Filed to eTMF at subject level</b><p>{examFiling.studyCode} / {examFiling.siteNumber} / {examFiling.subjectNumber} · <b>{examFiling.doc.name}</b> — {examFiling.createdSubject?"study, site, and subject folders were generated automatically on first filing":"filed into the existing subject folder"}</p></div>}
+    {examError&&<p className="extraction-status error" role="alert">{examError}</p>}
     <div className="master-form-grid">
-      <label>Physical Exam Performed?<select value={performed} onChange={event=>setPerformed(event.target.value)}><option>Yes</option><option>No</option></select></label>
-      {performed==="No"?<label>Reason Not Performed *<input required /></label>:<><label>Exam Date *<input type="date" value={examDate} onChange={event=>setExamDate(event.target.value)}/></label><label>ECOG Performance Status *<select value={ecog} onChange={event=>setEcog(event.target.value)}><option value="">Select</option>{[0,1,2,3,4,5].map(score=><option key={score}>{score}</option>)}</select></label></>}
+      <label>Physical Exam Performed?<select value={performed} onChange={event=>setPerformed(event.target.value)}><option>Yes</option><option>No</option></select><ItemQueryButton trial={trial} site={site} subject={subject} visit={visit} form={form} field="Physical Exam Performed" role={role} label="Q" /></label>
+      {performed==="No"?<label>Reason Not Performed *<input required /><ItemQueryButton trial={trial} site={site} subject={subject} visit={visit} form={form} field="Reason Not Performed" role={role} label="Q" /></label>:<><label>Exam Date *<input type="date" value={examDate} onChange={event=>setExamDate(event.target.value)}/><ItemQueryButton trial={trial} site={site} subject={subject} visit={visit} form={form} field="Exam Date" role={role} label="Q" /></label><label>ECOG Performance Status *<select value={ecog} onChange={event=>setEcog(event.target.value)}><option value="">Select</option>{[0,1,2,3,4,5].map(score=><option key={score}>{score}</option>)}</select><ItemQueryButton trial={trial} site={site} subject={subject} visit={visit} form={form} field="ECOG Performance Status" role={role} label="Q" /></label></>}
     </div>
-    {performed==="Yes"&&<div className="exam-table"><div><b>Body System</b><b>Result</b><b>Required description for CS / reason if not done</b></div>{bodySystems.map(system=><div key={system}><span>{system}</span><select value={rows[system].result} onChange={event=>setRows(current=>({...current,[system]:{...current[system],result:event.target.value}}))}><option value="">Select</option><option>Normal</option><option>Abnormal - NCS</option><option>Abnormal - CS</option><option>Not Done</option></select><input value={rows[system].comment} onChange={event=>setRows(current=>({...current,[system]:{...current[system],comment:event.target.value}}))} placeholder={rows[system].result==="Abnormal - CS"?"Required clinical description":rows[system].result==="Not Done"?"Required reason":"Comment"}/></div>)}</div>}
+    {performed==="Yes"&&<div className="exam-table"><div><b>Body System</b><b>Result</b><b>Required description for CS / reason if not done</b><b>Query</b></div>{bodySystems.map(system=><div key={system}><span>{system}</span><select value={rows[system].result} onChange={event=>setRows(current=>({...current,[system]:{...current[system],result:event.target.value}}))}><option value="">Select</option><option>Normal</option><option>Abnormal - NCS</option><option>Abnormal - CS</option><option>Not Done</option></select><input value={rows[system].comment} onChange={event=>setRows(current=>({...current,[system]:{...current[system],comment:event.target.value}}))} placeholder={rows[system].result==="Abnormal - CS"?"Required clinical description":rows[system].result==="Not Done"?"Required reason":"Comment"}/><span className="range-query"><ItemQueryButton trial={trial} site={site} subject={subject} visit={visit} form={form} field={`Physical Exam · ${system}`} role={role} /></span></div>)}</div>}
     <footer><button>Save</button><button>Edit</button><button className="submit-review" disabled={incomplete}>Mark Complete</button><button>Export</button></footer>
   </section>;
 }

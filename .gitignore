@@ -50,3 +50,7 @@ next-env.d.ts
 # browser test artifacts
 .playwright-cli/
 *.playwright.yaml
+
+# build artifacts and live-state parity files
+tsconfig.tsbuildinfo
+site-content.json
