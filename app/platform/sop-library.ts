@@ -40,6 +40,10 @@ export const sopSections: SopSection[] = [
       "CSV-008_Audit_Trail_Review_Bilingual_Draft_v0.3.pdf",
       "CSV-009_GxP_Data_Migration_Bilingual_Draft_v0.3.pdf",
       "CSV-010_Periodic_Review_of_Computerized_Systems_Bilingual_Draft_v0.3.pdf",
+      // Not an SOP: this is the platform menu/navigation specification, filed with
+      // the CSV series so the system's own documentation sits beside its validation
+      // evidence instead of in someone's downloads folder.
+      "CSV-011_Platform_Menu_and_Navigation_Specification_v1.2.pdf",
     ],
   },
   {
@@ -98,6 +102,7 @@ export function sopLabel(filename: string) {
   }
   return filename
     .replace("_Bilingual_Draft_v0.3.pdf", "")
+    .replace(/\.pdf$/i, "")
     .replaceAll("_", " ")
     .replace("-", " · ");
 }
