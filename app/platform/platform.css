@@ -170,3 +170,14 @@
 .protocol-registry-table b{font-size:9px;font-weight:700;color:#173f4a}
 .protocol-registry-table span{font-size:8.5px;line-height:1.5;color:var(--appmuted)}
 @media(max-width:850px){.protocol-meta{grid-template-columns:1fr}.protocol-registry-head,.protocol-registry-table>div:not(.protocol-registry-head){grid-template-columns:1fr}}
+
+/* Demonstration sandbox — CRC / CRA sessions. Read-only CTMS, local-only writes. */
+.demo-sandbox-banner{display:flex;align-items:center;gap:16px;padding:10px 30px;background:#eef7f4;border-bottom:1px solid #a9d6c8;color:#14514a;font-size:9px}
+.demo-sandbox-banner b{white-space:nowrap;letter-spacing:.08em;text-transform:uppercase}
+.demo-sandbox-banner span{line-height:1.45;color:#2f6b63}
+.demo-sandbox-banner div{display:flex;gap:6px;margin-left:auto;flex:none}
+.demo-sandbox-banner button{border:1px solid #a9d6c8;background:#fff;color:#14514a;font-size:9px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.demo-sandbox-banner button:hover{background:#14514a;color:#fff}
+.demo-sandbox-banner small{flex-basis:100%;color:#2f6b63;font-size:9px}
+.demo-readonly-note{margin:0 0 14px;padding:11px 14px;border-left:3px solid #58d2c6;background:#eef7f4;color:#14514a;font-size:10px;line-height:1.5}
+@media(max-width:850px){.demo-sandbox-banner{display:grid;gap:6px;padding:10px 16px}.demo-sandbox-banner div{margin-left:0}.demo-sandbox-banner b{white-space:normal}}

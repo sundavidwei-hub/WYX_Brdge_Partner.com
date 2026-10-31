@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to the deployment root as platform-access.json and set the real staff password. Never commit the real file.",
+  "demo": {
+    "roles": ["crc", "cra"],
+    "password": "demo123"
+  },
+  "staff": {
+    "roles": ["admin", "medical", "dm", "pv"],
+    "password": "CHANGE-ME"
+  }
+}

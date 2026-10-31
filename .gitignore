@@ -54,3 +54,6 @@ next-env.d.ts
 # build artifacts and live-state parity files
 tsconfig.tsbuildinfo
 site-content.json
+
+# platform sign-in credentials (never commit)
+/platform-access.json
