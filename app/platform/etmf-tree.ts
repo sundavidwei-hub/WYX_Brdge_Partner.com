@@ -348,6 +348,8 @@ export type EtmfFs = {
   currentId: string;
   currentFolder: EtmfEntry;
   selectedId: string;
+  /** Access tier for the active session; used to read the correct blob store. */
+  scope: EtmfScope;
   clipboard: EtmfClipboard | null;
   expanded: Record<string, boolean>;
   dragOverId: string;
@@ -375,6 +377,26 @@ export type EtmfFs = {
   download: (id: string) => Promise<void>;
   resetLibrary: () => void;
 };
+
+/**
+ * Read the raw payload Blob for an entry, whether it is a controlled library
+ * document (served from `href`) or an uploaded file (IndexedDB / session store).
+ * The eTMF search uses this to inspect file contents; it never returns an
+ * object URL, so callers own the bytes and there is no URL to revoke.
+ */
+export async function readEntryBlob(entry: EtmfEntry, scope: EtmfScope): Promise<Blob | null> {
+  if (entry.href) {
+    try {
+      const response = await fetch(entry.href);
+      if (response.ok) return await response.blob();
+    } catch {
+      // fall through to null
+    }
+    return null;
+  }
+  const key = entry.storageKey || entry.id;
+  return getBlob(scope, key);
+}
 
 export function useEtmfFileSystem(options: {
   canManage: boolean;
@@ -554,9 +576,18 @@ export function useEtmfFileSystem(options: {
       flash("Select a document or folder first.");
       return;
     }
+    const entry = entryById(entries, target);
     setClipboard({ mode: "copy", id: target });
-    flash("Copied. Open a folder and press Ctrl/Cmd+V, or use Paste.");
-  }, [flash, selectedId]);
+    if (entry) {
+      const docs = entry.kind === "folder" ? fileCountIn(entries, entry.id) : 1;
+      flash(
+        `Copied "${displayName(entry)}"${docs ? ` (${docs} document${docs === 1 ? "" : "s"})` : ""}. ` +
+          "Choose a destination and press Paste — or use Copy to… to copy it straight into a folder.",
+      );
+    } else {
+      flash("Copied. Choose a destination and press Paste.");
+    }
+  }, [entries, flash, selectedId]);
 
   const cutSelection = useCallback((id?: string) => {
     const target = id || selectedId;
@@ -564,40 +595,126 @@ export function useEtmfFileSystem(options: {
       flash("Select a document or folder first.");
       return;
     }
+    const entry = entryById(entries, target);
     setClipboard({ mode: "cut", id: target });
-    flash("Cut. Open a folder and press Ctrl/Cmd+V, or use Paste.");
-  }, [flash, selectedId]);
+    flash(
+      entry
+        ? `Cut "${displayName(entry)}". Choose a destination and press Paste.`
+        : "Cut. Choose a destination and press Paste.",
+    );
+  }, [entries, flash, selectedId]);
 
-  const cloneInto = useCallback(async (sourceId: string, parentId: string, snapshot: EtmfEntry[]) => {
+  /**
+   * Deep-copy a folder (with every nested file) or a single document into a
+   * destination folder. Two rules keep the copy clean:
+   *   • an identical document already present at the destination is skipped;
+   *   • a folder with the same name is merged into rather than duplicated.
+   * `created`, `copied`, `skipped` and `folders` are filled as it recurses so the
+   * caller can report exactly what happened.
+   */
+  const copyInto = useCallback(async (
+    sourceId: string,
+    parentId: string,
+    snapshot: EtmfEntry[],
+    created: EtmfEntry[],
+    stats: { copied: number; skipped: number; folders: number },
+  ): Promise<void> => {
     const source = entryById(snapshot, sourceId);
-    if (!source) return [] as EtmfEntry[];
-    const copyId = newId(source.kind);
-    const copy: EtmfEntry = {
-      ...source,
-      id: copyId,
-      parentId,
-      name: uniqueName(snapshot, parentId, source.name),
-      system: false,
-      order: undefined,
-      createdAt: new Date().toISOString(),
-      createdBy: actor,
-    };
-    if (source.kind === "file" && source.storageKey) {
-      const blob = await getBlob(scope, source.storageKey);
-      if (blob) {
-        copy.storageKey = copyId;
-        copy.volatile = !(await putBlob(scope, copyId, blob));
+    if (!source) return;
+    const working = [...snapshot, ...created];
+
+    if (source.kind === "file") {
+      const duplicate = working.some(item =>
+        item.kind === "file" &&
+        item.parentId === parentId &&
+        displayName(item).trim().toLowerCase() === displayName(source).trim().toLowerCase() &&
+        (item.size ?? -1) === (source.size ?? -1) &&
+        (item.mime ?? "") === (source.mime ?? "") &&
+        (item.href ?? "") === (source.href ?? ""),
+      );
+      if (duplicate) {
+        stats.skipped += 1;
+        return;
       }
-    }
-    const collected: EtmfEntry[] = [copy];
-    if (source.kind === "folder") {
-      const children = snapshot.filter(item => item.parentId === source.id);
-      for (const child of children) {
-        collected.push(...(await cloneInto(child.id, copyId, snapshot)));
+      const copyId = newId("file");
+      const copy: EtmfEntry = {
+        ...source,
+        id: copyId,
+        parentId,
+        system: false,
+        restricted: false,
+        order: undefined,
+        createdAt: new Date().toISOString(),
+        createdBy: actor,
+      };
+      if (source.storageKey) {
+        const blob = await getBlob(scope, source.storageKey);
+        if (blob) {
+          copy.storageKey = copyId;
+          copy.volatile = !(await putBlob(scope, copyId, blob));
+        } else {
+          // Never let the copy alias the source payload key: deleting one would
+          // otherwise destroy the other. A missing payload stays missing.
+          copy.storageKey = undefined;
+          copy.volatile = true;
+        }
       }
+      created.push(copy);
+      stats.copied += 1;
+      return;
     }
-    return collected;
+
+    const folders = working.filter(item => item.kind === "folder" && item.parentId === parentId);
+    let destination = folders.find(
+      item => item.name.trim().toLowerCase() === source.name.trim().toLowerCase(),
+    );
+    if (!destination) {
+      destination = {
+        ...source,
+        id: newId("folder"),
+        parentId,
+        name: uniqueName(working, parentId, source.name),
+        system: false,
+        restricted: false,
+        order: undefined,
+        createdAt: new Date().toISOString(),
+        createdBy: actor,
+      };
+      created.push(destination);
+      stats.folders += 1;
+    }
+    const children = snapshot.filter(item => item.parentId === source.id);
+    for (const child of children) {
+      await copyInto(child.id, destination.id, snapshot, created, stats);
+    }
   }, [actor, scope]);
+
+  const summarizeCopy = useCallback(
+    (
+      verb: "Copied" | "Pasted",
+      sourceName: string,
+      targetName: string,
+      outcome: { copied: number; skipped: number; folders: number },
+    ) => {
+      const parts = [
+        outcome.copied ? `${outcome.copied} document${outcome.copied === 1 ? "" : "s"}` : "",
+        outcome.folders ? `${outcome.folders} folder${outcome.folders === 1 ? "" : "s"}` : "",
+      ].filter(Boolean);
+      const body = parts.length ? parts.join(" and ") : "no new items";
+      const skipped = outcome.skipped
+        ? ` ${outcome.skipped} identical document${outcome.skipped === 1 ? " was" : "s were"} already there and skipped.`
+        : "";
+      return `${verb} "${sourceName}" — ${body} into ${targetName}.${skipped}`;
+    },
+    [],
+  );
+
+  const copyEntry = useCallback(async (id: string, targetId: string) => {
+    const created: EtmfEntry[] = [];
+    const stats = { copied: 0, skipped: 0, folders: 0 };
+    await copyInto(id, targetId, entries, created, stats);
+    return { created, ...stats };
+  }, [copyInto, entries]);
 
   const paste = useCallback(async (targetId?: string) => {
     if (!canManage) {
@@ -621,14 +738,22 @@ export function useEtmfFileSystem(options: {
       if (moved) setClipboard(null);
       return;
     }
-    const clones = await cloneInto(clipboard.id, target.id, entries);
-    if (!clones.length) {
-      flash("Nothing to paste.");
+    if (source.kind === "folder" && isWithin(entries, target.id, clipboard.id)) {
+      flash("A folder cannot be pasted inside itself.");
       return;
     }
-    setEntries(previous => [...previous, ...clones]);
-    flash(`Pasted "${displayName(source)}" into ${target.name}.`);
-  }, [canManage, clipboard, cloneInto, currentFolder, deny, entries, flash, moveTo]);
+    const outcome = await copyEntry(clipboard.id, target.id);
+    if (!outcome.created.length) {
+      flash(
+        outcome.skipped
+          ? `Nothing new to paste: ${outcome.skipped} identical document${outcome.skipped === 1 ? " already exists" : "s already exist"} in ${target.name}.`
+          : "Nothing to paste.",
+      );
+      return;
+    }
+    setEntries(previous => [...previous, ...outcome.created]);
+    flash(summarizeCopy("Pasted", displayName(source), target.name, outcome));
+  }, [canManage, clipboard, copyEntry, currentFolder, deny, entries, flash, moveTo, summarizeCopy]);
 
   // Deep-copy an entry (folder + every nested file) into a target folder. Used by
   // the "Copy" context action and by an Alt/Option-drag, so a folder and all of its
@@ -641,24 +766,24 @@ export function useEtmfFileSystem(options: {
       flash("Choose a folder first.");
       return false;
     }
-    if (source.parentId === targetId) {
-      flash(`"${displayName(source)}" is already in ${target.name}.`);
-      return false;
-    }
     if (source.kind === "folder" && isWithin(entries, targetId, id)) {
       flash("A folder cannot be copied inside itself.");
       return false;
     }
-    const clones = await cloneInto(id, targetId, entries);
-    if (!clones.length) {
-      flash("Nothing to copy.");
+    const outcome = await copyEntry(id, targetId);
+    if (!outcome.created.length) {
+      flash(
+        outcome.skipped
+          ? `Nothing new to copy: ${outcome.skipped} identical document${outcome.skipped === 1 ? " already exists" : "s already exist"} in ${target.name}.`
+          : "Nothing to copy.",
+      );
       return false;
     }
-    setEntries(previous => [...previous, ...clones]);
+    setEntries(previous => [...previous, ...outcome.created]);
     setExpanded(previous => ({ ...previous, [targetId]: true }));
-    flash(`Copied "${displayName(source)}" into ${target.name}.`);
+    flash(summarizeCopy("Copied", displayName(source), target.name, outcome));
     return true;
-  }, [canManage, cloneInto, deny, entries, flash]);
+  }, [canManage, copyEntry, deny, entries, flash, summarizeCopy]);
 
   const uploadFiles = useCallback(async (files: File[], targetId?: string) => {
     if (!canManage) {
@@ -802,6 +927,7 @@ export function useEtmfFileSystem(options: {
     currentId,
     currentFolder,
     selectedId,
+    scope,
     clipboard,
     expanded,
     dragOverId,

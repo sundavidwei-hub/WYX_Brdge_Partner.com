@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { DragEvent } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { DragEvent, ReactNode } from "react";
 import {
   childrenOf,
   displayName,
@@ -13,6 +13,7 @@ import {
   type EtmfEntry,
   type EtmfFs,
 } from "./etmf-tree";
+import { searchEtmf, type SearchHit } from "./etmf-search";
 
 type ExplorerProps = {
   fs: EtmfFs;
@@ -181,6 +182,83 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
   openRef.current = onOpen;
 
   const [moveId, setMoveId] = useState<string | null>(null);
+  const [copyId, setCopyId] = useState<string | null>(null);
+
+  // --- eTMF search (title + file content) -----------------------------------
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [scanned, setScanned] = useState(0);
+  const [totalFiles, setTotalFiles] = useState(0);
+  const searchRun = useRef(0);
+
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const queryTokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searchActive = query.trim().length >= 2;
+
+  useEffect(() => {
+    if (!searchActive) {
+      setHits([]);
+      setSearching(false);
+      setHasSearched(false);
+      setScanned(0);
+      setTotalFiles(0);
+      return;
+    }
+    const runId = (searchRun.current += 1);
+    setSearching(true);
+    setHasSearched(false);
+    const timer = setTimeout(() => {
+      void searchEtmf({
+        query: query.trim(),
+        visible: fs.visibleEntries,
+        scope: fs.scope,
+        onProgress: (done, count) => {
+          if (searchRun.current === runId) {
+            setScanned(done);
+            setTotalFiles(count);
+          }
+        },
+        onPartial: partial => {
+          if (searchRun.current === runId) setHits([...partial]);
+        },
+      }).then(results => {
+        if (searchRun.current === runId) {
+          setHits(results);
+          setSearching(false);
+          setHasSearched(true);
+        }
+      });
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [query, searchActive, fs.visibleEntries, fs.scope]);
+
+  const highlight = (text: string): ReactNode => {
+    if (!queryTokens.length) return text;
+    const pattern = new RegExp(`(${queryTokens.map(escapeRegExp).join("|")})`, "gi");
+    const parts = text.split(pattern);
+    return parts.map((part, index) => {
+      const isMatch = queryTokens.some(token => token.toLowerCase() === part.toLowerCase());
+      return isMatch ? <mark key={index}>{part}</mark> : <Fragment key={index}>{part}</Fragment>;
+    });
+  };
+
+  const openFromSearch = (hit: SearchHit) => {
+    const entry = hit.entry;
+    setQuery("");
+    setHits([]);
+    setSearching(false);
+    if (entry.kind === "folder") {
+      fs.openFolder(entry.id);
+      onNavigate();
+      return;
+    }
+    fs.setSelectedId(entry.id);
+    onOpen(entry);
+  };
+  // -------------------------------------------------------------------------
+
   const visible = fs.visibleEntries;
   const currentEntry = entryById(visible, fs.currentId);
   const folder =
@@ -271,11 +349,17 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
               </span>
             ))}
           </nav>
-          <h2>{folder.name}</h2>
-          <p>{folder.note || `${folders.length} folders · ${files.length} documents`}</p>
+          <h2>{searchActive ? "Search results" : folder.name}</h2>
+          <p>
+            {searchActive
+              ? searching
+                ? "Scanning file titles and contents…"
+                : `${hits.length} match${hits.length === 1 ? "" : "es"} · title and file content`
+              : folder.note || `${folders.length} folders · ${files.length} documents`}
+          </p>
         </div>
+        {!searchActive && (
         <div className="folder-actions">
-          {fs.clipboard && canManage && <button onClick={() => void fs.paste()}>Paste</button>}
           {canManage && (
             <button
               onClick={() => {
@@ -288,8 +372,115 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
           )}
           {canManage && <button onClick={() => inputRef.current?.click()}>Upload files</button>}
         </div>
+        )}
       </div>
 
+      <div className="etmf-searchbar">
+        <span className="etmf-search-icon" aria-hidden="true">⌕</span>
+        <input
+          type="search"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder="Search file titles and content…"
+          aria-label="Search eTMF file titles and content"
+        />
+        {query && (
+          <button
+            type="button"
+            className="etmf-search-clear"
+            onClick={() => setQuery("")}
+            aria-label="Clear search"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      {canManage && fs.clipboard && (() => {
+        const clipboard = fs.clipboard;
+        if (!clipboard) return null;
+        const clipEntry = entryById(fs.entries, clipboard.id);
+        if (!clipEntry) return null;
+        const docs = clipEntry.kind === "folder" ? fileCountIn(fs.entries, clipEntry.id) : 1;
+        return (
+          <div className="etmf-clipboard" role="status">
+            <span className="etmf-clipboard-icon" aria-hidden="true">
+              {clipboard.mode === "cut" ? "✂" : "⧉"}
+            </span>
+            <span className="etmf-clipboard-text">
+              <b>
+                {clipboard.mode === "cut" ? "Cut" : "Copied"}: {displayName(clipEntry)}
+              </b>
+              <small>
+                {clipEntry.kind === "folder"
+                  ? `${docs} document${docs === 1 ? "" : "s"} included`
+                  : "1 document"}
+                {" · open a folder and press Paste"}
+              </small>
+            </span>
+            <button type="button" onClick={() => void fs.paste()}>Paste here</button>
+          </div>
+        );
+      })()}
+
+      {searchActive ? (
+        <section className="etmf-search-results" aria-label="eTMF search results">
+          {searching && (
+            <p className="etmf-search-progress">
+              Scanning file contents… {scanned}/{totalFiles || "…"}
+            </p>
+          )}
+          {!searching && hasSearched && hits.length === 0 && (
+            <div className="file-manager-empty etmf-empty">
+              <span className="tree-folder open" aria-hidden="true" />
+              <h2>No matches</h2>
+              <p>No document title or file content matches “{query.trim()}”. Try a different keyword.</p>
+            </div>
+          )}
+          {hits.length > 0 && (
+            <>
+              <p className="etmf-search-summary">
+                {hits.length} result{hits.length === 1 ? "" : "s"} for “{query.trim()}”
+                {searching ? " · still scanning file contents" : ""}
+              </p>
+              <div className="etmf-result-list">
+                {hits.map(hit => (
+                  <button key={hit.entry.id} className="etmf-result" onClick={() => openFromSearch(hit)}>
+                    <span
+                      className={
+                        hit.entry.kind === "folder"
+                          ? "etmf-tile-icon folder"
+                          : hit.entry.mime === PDF_MIME
+                            ? "etmf-tile-icon pdf"
+                            : "etmf-tile-icon file"
+                      }
+                      aria-hidden="true"
+                    >
+                      {hit.entry.kind === "folder" ? "" : extensionOf(hit.entry)}
+                    </span>
+                    <span className="etmf-result-main">
+                      <b>{displayName(hit.entry)}</b>
+                      <small className="etmf-result-path">
+                        {hit.entry.kind === "folder" ? "Folder · " : "Document · "}
+                        {hit.path.join(" / ")}
+                      </small>
+                      <span className="etmf-result-tags">
+                        {hit.titleMatch && <em className="tag title">Title match</em>}
+                        {hit.contentMatch && <em className="tag content">Content match</em>}
+                        {hit.entry.source === "upload" && <em className="tag uploaded">Uploaded</em>}
+                      </span>
+                      {hit.contentMatch && hit.snippet && (
+                        <p className="etmf-result-snippet">{highlight(hit.snippet)}</p>
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      ) : (
+        <>
       {fs.notice && <p className="etmf-notice">{fs.notice}</p>}
 
       <p className="etmf-hint">
@@ -391,6 +582,8 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
 
         {dropActive && <div className="etmf-drop-veil">Drop to file into {folder.name}</div>}
       </section>
+        </>
+      )}
 
       <input
         ref={inputRef}
@@ -464,6 +657,14 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
           <button
             onClick={() => {
               fs.closeMenu();
+              setCopyId(menuEntry.id);
+            }}
+          >
+            Copy to…
+          </button>
+          <button
+            onClick={() => {
+              fs.closeMenu();
               setMoveId(menuEntry.id);
             }}
           >
@@ -519,6 +720,49 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
                     className="move-target"
                     onClick={() => {
                       if (fs.moveTo(moveId, target.id)) setMoveId(null);
+                    }}
+                  >
+                    {pathOf(visible, target.id).map(node => node.name).join(" / ")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {copyId && (() => {
+        const copyEntry = entryById(visible, copyId);
+        if (!copyEntry) return null;
+        const targets = visible.filter(
+          target =>
+            target.kind === "folder" &&
+            target.id !== copyId &&
+            !isWithin(visible, target.id, copyId),
+        );
+        const docs = copyEntry.kind === "folder" ? fileCountIn(visible, copyEntry.id) : 1;
+        return (
+          <div className="item-query-overlay" onClick={() => setCopyId(null)}>
+            <div className="item-query-modal move-picker" onClick={event => event.stopPropagation()}>
+              <header>
+                <b>Copy "{displayName(copyEntry)}" to…</b>
+                <button onClick={() => setCopyId(null)} aria-label="Close">×</button>
+              </header>
+              <p className="etmf-empty-hint">
+                {copyEntry.kind === "folder"
+                  ? `The folder and its ${docs} document${docs === 1 ? "" : "s"} are copied together. Identical documents already in the destination are skipped, and an existing folder with the same name is merged.`
+                  : "A copy of the document is filed in the folder you choose. An identical document already there is not duplicated."}
+              </p>
+              <div className="move-list">
+                {targets.length === 0 && <p className="etmf-empty-hint">No other folders are available.</p>}
+                {targets.map(target => (
+                  <button
+                    key={target.id}
+                    className="move-target"
+                    onClick={() => {
+                      void fs.copyTo(copyId, target.id).then(ok => {
+                        if (ok) setCopyId(null);
+                      });
                     }}
                   >
                     {pathOf(visible, target.id).map(node => node.name).join(" / ")}

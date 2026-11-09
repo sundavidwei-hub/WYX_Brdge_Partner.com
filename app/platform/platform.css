@@ -230,3 +230,38 @@
 .move-target{text-align:left;border:1px solid var(--appline);background:#fff;color:var(--appink);font-family:inherit;font-size:11px;padding:9px 11px;border-radius:4px;cursor:pointer}
 .move-target:hover{border-color:var(--appaqua);background:#f7fbfa}
 .etmf-empty-hint{color:var(--appmuted);font-size:9px;padding:6px 2px}
+
+/* eTMF search: title + file-content lookup */
+.etmf-searchbar{display:flex;align-items:center;gap:7px;margin-top:12px;padding:7px 10px;border:1px solid var(--appline);border-radius:4px;background:#fff}
+.etmf-searchbar:focus-within{border-color:var(--appaqua);box-shadow:0 0 0 2px #58d2c622}
+.etmf-search-icon{color:var(--appmuted);font-size:14px;line-height:1}
+.etmf-searchbar input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-family:inherit;font-size:11px;color:var(--appink)}
+.etmf-searchbar input::placeholder{color:#9aabaf}
+.etmf-searchbar input::-webkit-search-cancel-button{display:none}
+.etmf-search-clear{border:0;background:transparent;color:var(--appmuted);font-size:16px;line-height:1;padding:0 2px;cursor:pointer}
+.etmf-search-clear:hover{color:var(--appink)}
+.etmf-search-results{margin-top:12px}
+.etmf-search-progress,.etmf-search-summary{margin:0 0 8px;color:var(--appmuted);font-size:9px;line-height:1.5}
+.etmf-result-list{display:grid;gap:6px}
+.etmf-result{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;text-align:left;width:100%;border:1px solid var(--appline);background:#fff;padding:10px 12px;border-radius:4px;cursor:pointer;font-family:inherit;color:var(--appink);transition:border-color .12s ease,background .12s ease}
+.etmf-result:hover{border-color:var(--appaqua);background:#f7fbfa}
+.etmf-result.tile-icon,.etmf-result .etmf-tile-icon{grid-row:auto;align-self:center}
+.etmf-result-main{display:grid;gap:3px;min-width:0}
+.etmf-result-main b{font-size:11px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.etmf-result-path{color:var(--appmuted);font-size:8px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etmf-result-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.etmf-result-tags .tag{font-style:normal;font-size:7px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:10px;border:1px solid transparent}
+.etmf-result-tags .tag.title{background:#eef4f7;color:#3f6472;border-color:#d6e2e7}
+.etmf-result-tags .tag.content{background:#eef8f5;color:#147184;border-color:#bfe3da}
+.etmf-result-tags .tag.uploaded{background:#fff7e6;color:#7a5a12;border-color:#ecd9a6}
+.etmf-result-snippet{margin:4px 0 0;padding:5px 8px;background:#f7faf9;border-left:2px solid #bfe3da;border-radius:0 3px 3px 0;color:#3a4b52;font-size:9px;line-height:1.6;word-break:break-word}
+.etmf-result-snippet mark{background:#ffe9a8;color:inherit;padding:0 1px;border-radius:2px}
+
+/* Copied/cut clipboard strip — keeps the folder-copy flow visible at all times */
+.etmf-clipboard{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 10px;background:#eef8f5;border:1px solid #bfe3da;border-left:3px solid var(--appaqua);border-radius:4px;color:#147184}
+.etmf-clipboard-icon{font-size:13px;line-height:1}
+.etmf-clipboard-text{display:grid;gap:1px;flex:1;min-width:0}
+.etmf-clipboard-text b{font-size:10px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etmf-clipboard-text small{font-size:8px;color:#4f7c86}
+.etmf-clipboard button{border:1px solid var(--appaqua);background:#fff;color:#147184;padding:4px 10px;font-size:9px;border-radius:3px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.etmf-clipboard button:hover{background:#147184;color:#fff}
