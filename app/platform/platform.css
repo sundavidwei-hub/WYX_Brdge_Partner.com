@@ -229,6 +229,18 @@
 .move-list{display:grid;gap:6px;max-height:52vh;overflow:auto;margin-top:4px}
 .move-target{text-align:left;border:1px solid var(--appline);background:#fff;color:var(--appink);font-family:inherit;font-size:11px;padding:9px 11px;border-radius:4px;cursor:pointer}
 .move-target:hover{border-color:var(--appaqua);background:#f7fbfa}
+.etmf-dup-modal{width:min(460px,100%)}
+.etmf-dup-lead{margin:0;font-size:11px;line-height:1.55;color:var(--appink)}
+.etmf-dup-lead b{font-weight:700}
+.etmf-dup-list{display:grid;gap:4px;max-height:30vh;overflow:auto;padding:8px;background:#fbf6e9;border:1px solid #efdfb8;border-radius:4px}
+.etmf-dup-item{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;color:#5d4a1c}
+.etmf-dup-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etmf-dup-tag{flex:none;font-size:8px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 6px;border-radius:9px;background:#f0dca6;color:#6b5316}
+.etmf-dup-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+.etmf-dup-actions button{border:1px solid var(--appline);background:#fff;color:var(--appink);font-family:inherit;font-size:10px;padding:7px 12px;border-radius:4px;cursor:pointer}
+.etmf-dup-actions button:hover{background:#f3f6f7}
+.etmf-dup-actions .etmf-dup-primary{border-color:#147184;background:#147184;color:#fff}
+.etmf-dup-actions .etmf-dup-primary:hover{background:#0f5c6b;border-color:#0f5c6b}
 .etmf-empty-hint{color:var(--appmuted);font-size:9px;padding:6px 2px}
 
 /* eTMF search: title + file-content lookup */

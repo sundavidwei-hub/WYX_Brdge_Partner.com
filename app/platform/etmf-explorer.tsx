@@ -24,6 +24,17 @@ type ExplorerProps = {
 
 const PDF_MIME = "application/pdf";
 
+/** A pending copy that would hit documents already present in the destination. */
+type CopyPrompt = {
+  mode: "copy" | "paste";
+  sourceId: string;
+  targetId: string;
+  duplicates: EtmfEntry[];
+  toCopy: number;
+  folders: number;
+  totalDocs: number;
+};
+
 const formatSize = (bytes?: number) => {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -183,6 +194,28 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
 
   const [moveId, setMoveId] = useState<string | null>(null);
   const [copyId, setCopyId] = useState<string | null>(null);
+  const [copyPrompt, setCopyPrompt] = useState<CopyPrompt | null>(null);
+
+  /**
+   * Every copy goes through here: dry-run it first, and if the destination
+   * already holds any of the documents, ask before copying instead of silently
+   * adding a second copy (or silently doing nothing).
+   */
+  const requestCopy = (mode: "copy" | "paste", sourceId: string, targetId: string) => {
+    const target = entryById(fs.entries, targetId);
+    if (!target || target.kind !== "folder") {
+      void (mode === "paste" ? fs.paste() : fs.copyTo(sourceId, targetId));
+      return;
+    }
+    const preview = fs.previewCopy(sourceId, targetId);
+    if (!preview.duplicates.length) {
+      void (mode === "paste" ? fs.paste(targetId) : fs.copyTo(sourceId, targetId));
+      return;
+    }
+    setCopyPrompt({ mode, sourceId, targetId, ...preview });
+  };
+  const requestCopyRef = useRef(requestCopy);
+  requestCopyRef.current = requestCopy;
 
   // --- eTMF search (title + file content) -----------------------------------
   const [query, setQuery] = useState("");
@@ -292,7 +325,12 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
         fsRef.current.cutSelection();
       } else if (key === "v") {
         event.preventDefault();
-        void fsRef.current.paste();
+        const clipboard = fsRef.current.clipboard;
+        if (clipboard && clipboard.mode === "copy") {
+          requestCopyRef.current("paste", clipboard.id, fsRef.current.currentFolder.id);
+        } else {
+          void fsRef.current.paste();
+        }
       }
     };
     const onPaste = (event: ClipboardEvent) => {
@@ -418,7 +456,15 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
                 {" · open a folder and press Paste"}
               </small>
             </span>
-            <button type="button" onClick={() => void fs.paste()}>Paste here</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (clipboard.mode === "cut") void fs.paste();
+                else requestCopy("paste", clipboard.id, folder.id);
+              }}
+            >
+              Paste here
+            </button>
           </div>
         );
       })()}
@@ -629,7 +675,9 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
             <button
               onClick={() => {
                 fs.closeMenu();
-                void fs.paste(menuEntry.id);
+                const clipboard = fs.clipboard!;
+                if (clipboard.mode === "cut") void fs.paste(menuEntry.id);
+                else requestCopy("paste", clipboard.id, menuEntry.id);
               }}
             >
               Paste into this folder
@@ -760,14 +808,85 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
                     key={target.id}
                     className="move-target"
                     onClick={() => {
-                      void fs.copyTo(copyId, target.id).then(ok => {
-                        if (ok) setCopyId(null);
-                      });
+                      setCopyId(null);
+                      requestCopy("copy", copyId, target.id);
                     }}
                   >
                     {pathOf(visible, target.id).map(node => node.name).join(" / ")}
                   </button>
                 ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {copyPrompt && (() => {
+        const source = entryById(visible, copyPrompt.sourceId);
+        const target = entryById(visible, copyPrompt.targetId);
+        const nothingToDo = copyPrompt.toCopy === 0 && copyPrompt.folders === 0;
+        const targetName = target ? target.name : "this folder";
+        const sourceName = source ? displayName(source) : "This item";
+        const shown = copyPrompt.duplicates.slice(0, 8);
+        const remaining = copyPrompt.duplicates.length - shown.length;
+        const plural = copyPrompt.toCopy === 1 ? "" : "s";
+        return (
+          <div className="item-query-overlay" onClick={() => setCopyPrompt(null)}>
+            <div
+              className="item-query-modal move-picker etmf-dup-modal"
+              role="alertdialog"
+              aria-label="Duplicate documents"
+              onClick={event => event.stopPropagation()}
+            >
+              <header>
+                <b>{nothingToDo ? "Already in this folder" : "Duplicate documents found"}</b>
+                <button onClick={() => setCopyPrompt(null)} aria-label="Close">×</button>
+              </header>
+              <p className="etmf-dup-lead">
+                {nothingToDo ? (
+                  <>
+                    <b>{sourceName}</b> is already in <b>{targetName}</b> — every one of its{" "}
+                    {copyPrompt.totalDocs} document{copyPrompt.totalDocs === 1 ? "" : "s"} is there.
+                    Nothing will be copied, so the folder keeps a single copy of each file.
+                  </>
+                ) : (
+                  <>
+                    <b>{copyPrompt.duplicates.length}</b> of {copyPrompt.totalDocs} document
+                    {copyPrompt.totalDocs === 1 ? "" : "s"} in <b>{sourceName}</b> already exist in{" "}
+                    <b>{targetName}</b>. Only the missing {copyPrompt.toCopy} will be copied — the
+                    existing copies are left untouched.
+                  </>
+                )}
+              </p>
+              <div className="etmf-dup-list">
+                {shown.map(duplicate => (
+                  <div key={duplicate.id} className="etmf-dup-item">
+                    <span className="etmf-dup-name">{displayName(duplicate)}</span>
+                    <span className="etmf-dup-tag">Already there</span>
+                  </div>
+                ))}
+                {remaining > 0 && (
+                  <p className="etmf-empty-hint">and {remaining} more already in {targetName}…</p>
+                )}
+              </div>
+              <div className="etmf-dup-actions">
+                {!nothingToDo && (
+                  <button
+                    className="etmf-dup-primary"
+                    onClick={() => {
+                      const pending = copyPrompt;
+                      setCopyPrompt(null);
+                      void (pending.mode === "paste"
+                        ? fs.paste(pending.targetId)
+                        : fs.copyTo(pending.sourceId, pending.targetId));
+                    }}
+                  >
+                    Copy the remaining {copyPrompt.toCopy} document{plural}
+                  </button>
+                )}
+                <button onClick={() => setCopyPrompt(null)}>
+                  {nothingToDo ? "OK, keep one copy" : "Cancel"}
+                </button>
               </div>
             </div>
           </div>

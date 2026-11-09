@@ -50,6 +50,29 @@ export const ROOT_ORDER = ["wyx", "trial-specific", "master-document", "advanced
 
 export const displayName = (entry: EtmfEntry) => entry.label || entry.name;
 
+/**
+ * "The same file" — identical name (case-insensitive), byte size, MIME type and
+ * source. Used by every copy path so a folder can only ever hold one copy of a
+ * document; the caller is told which files were refused instead of duplicating.
+ */
+export const sameDocument = (a: EtmfEntry, b: EtmfEntry) =>
+  displayName(a).trim().toLowerCase() === displayName(b).trim().toLowerCase() &&
+  (a.size ?? -1) === (b.size ?? -1) &&
+  (a.mime ?? "") === (b.mime ?? "") &&
+  (a.href ?? "") === (b.href ?? "");
+
+/** Result of a dry-run copy: what would be created and which files already exist. */
+export type EtmfCopyPreview = {
+  /** Documents already present in the destination — these will NOT be copied. */
+  duplicates: EtmfEntry[];
+  /** Documents that would be copied. */
+  toCopy: number;
+  /** Folders that would be created (same-named folders are merged instead). */
+  folders: number;
+  /** Documents in the source selection, duplicates included. */
+  totalDocs: number;
+};
+
 export const extensionOf = (entry: EtmfEntry) =>
   entry.kind === "file" && entry.name.includes(".")
     ? entry.name.slice(entry.name.lastIndexOf(".") + 1).toUpperCase().slice(0, 4)
@@ -368,6 +391,8 @@ export type EtmfFs = {
   removeEntry: (id: string) => boolean;
   moveTo: (id: string, targetId: string) => boolean;
   copyTo: (id: string, targetId: string) => Promise<boolean>;
+  /** Dry run: what a copy would create, and which documents already exist there. */
+  previewCopy: (id: string, targetId: string) => EtmfCopyPreview;
   copySelection: (id?: string) => void;
   cutSelection: (id?: string) => void;
   paste: (targetId?: string) => Promise<void>;
@@ -627,10 +652,7 @@ export function useEtmfFileSystem(options: {
       const duplicate = working.some(item =>
         item.kind === "file" &&
         item.parentId === parentId &&
-        displayName(item).trim().toLowerCase() === displayName(source).trim().toLowerCase() &&
-        (item.size ?? -1) === (source.size ?? -1) &&
-        (item.mime ?? "") === (source.mime ?? "") &&
-        (item.href ?? "") === (source.href ?? ""),
+        sameDocument(item, source),
       );
       if (duplicate) {
         stats.skipped += 1;
@@ -716,6 +738,48 @@ export function useEtmfFileSystem(options: {
     return { created, ...stats };
   }, [copyInto, entries]);
 
+  /**
+   * Dry-run the same walk `copyInto` performs, without touching storage, so the
+   * UI can warn *before* a copy starts: "these documents already exist here and
+   * will not be copied again". The merge rule for same-named folders is mirrored
+   * exactly, otherwise a nested duplicate check could disagree with the copy.
+   */
+  const previewCopy = useCallback((id: string, targetId: string): EtmfCopyPreview => {
+    const result: EtmfCopyPreview = { duplicates: [], toCopy: 0, folders: 0, totalDocs: 0 };
+    const planned: EtmfEntry[] = [];
+    const walk = (sourceId: string, parentId: string) => {
+      const source = entryById(entries, sourceId);
+      if (!source) return;
+      const working = [...entries, ...planned];
+      if (source.kind === "file") {
+        result.totalDocs += 1;
+        const duplicate = working.some(item =>
+          item.kind === "file" && item.parentId === parentId && sameDocument(item, source),
+        );
+        if (duplicate) {
+          result.duplicates.push(source);
+          return;
+        }
+        result.toCopy += 1;
+        planned.push({ ...source, id: `preview-file-${planned.length}`, parentId });
+        return;
+      }
+      const folders = working.filter(item => item.kind === "folder" && item.parentId === parentId);
+      const merged = folders.find(item => item.name.trim().toLowerCase() === source.name.trim().toLowerCase());
+      let destinationId = merged?.id;
+      if (!destinationId) {
+        destinationId = `preview-folder-${planned.length}`;
+        planned.push({ ...source, id: destinationId, parentId });
+        result.folders += 1;
+      }
+      for (const child of entries.filter(item => item.parentId === source.id)) {
+        walk(child.id, destinationId);
+      }
+    };
+    walk(id, targetId);
+    return result;
+  }, [entries]);
+
   const paste = useCallback(async (targetId?: string) => {
     if (!canManage) {
       deny();
@@ -798,9 +862,24 @@ export function useEtmfFileSystem(options: {
     }
     const created: EtmfEntry[] = [];
     let rejected = 0;
+    let duplicates = 0;
     for (const file of files) {
       if (file.size > 40 * 1024 * 1024) {
         rejected += 1;
+        continue;
+      }
+      const mime = file.type || "application/octet-stream";
+      // A folder holds one copy of a document: re-uploading the identical file
+      // is refused (and reported) instead of adding "name (2).pdf".
+      const alreadyThere = [...entries, ...created].some(item =>
+        item.kind === "file" &&
+        item.parentId === destination.id &&
+        displayName(item).trim().toLowerCase() === file.name.trim().toLowerCase() &&
+        (item.size ?? -1) === file.size &&
+        (item.mime ?? "") === mime,
+      );
+      if (alreadyThere) {
+        duplicates += 1;
         continue;
       }
       const id = newId("file");
@@ -810,7 +889,7 @@ export function useEtmfFileSystem(options: {
         kind: "file",
         name: uniqueName([...entries, ...created], destination.id, file.name),
         parentId: destination.id,
-        mime: file.type || "application/octet-stream",
+        mime,
         size: file.size,
         storageKey: id,
         volatile: !persisted,
@@ -819,7 +898,14 @@ export function useEtmfFileSystem(options: {
         createdBy: actor,
       });
     }
+    const duplicateNote = duplicates
+      ? ` ${duplicates} file(s) already exist in ${destination.name} and were not added again.`
+      : "";
     if (!created.length) {
+      if (duplicates) {
+        flash(`Nothing was uploaded.${duplicateNote}`);
+        return;
+      }
       flash("Nothing was uploaded. Files above 40 MB are not accepted in this browser workspace.");
       return;
     }
@@ -830,7 +916,7 @@ export function useEtmfFileSystem(options: {
     const volatile = created.some(item => item.volatile)
       ? " Browser storage is unavailable, so these files last for this session only."
       : "";
-    flash(`Uploaded ${created.length} file(s) to ${destination.name}.${skipped}${volatile}`);
+    flash(`Uploaded ${created.length} file(s) to ${destination.name}.${duplicateNote}${skipped}${volatile}`);
   }, [actor, canManage, currentId, deny, entries, flash, scope]);
 
   const dropOn = useCallback((event: DragEvent<HTMLElement>, targetId: string) => {
@@ -946,6 +1032,7 @@ export function useEtmfFileSystem(options: {
     removeEntry,
     moveTo,
     copyTo,
+    previewCopy,
     copySelection,
     cutSelection,
     paste,
