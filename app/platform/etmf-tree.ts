@@ -1,0 +1,735 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DragEvent } from "react";
+import { sopLabel, sopSections } from "./sop-library";
+
+/**
+ * eTMF folder model.
+ *
+ * The tree is a flat list of nodes with a `parentId`, the same shape a file
+ * manager uses: folders own children, files own a payload. Metadata lives in
+ * localStorage (so the demonstration sandbox shim isolates it like every other
+ * `wyx-*` key); uploaded payloads live in IndexedDB, which is why the database
+ * name is scoped by access tier rather than shared between demo and staff.
+ */
+
+export type EtmfEntryKind = "folder" | "file";
+
+export type EtmfEntry = {
+  id: string;
+  kind: EtmfEntryKind;
+  name: string;
+  parentId: string | null;
+  note?: string;
+  /** Friendlier display text for library documents (filename stays in `name`). */
+  label?: string;
+  href?: string;
+  mime?: string;
+  size?: number;
+  storageKey?: string;
+  /** True when the payload only survives this browser session (no IndexedDB). */
+  volatile?: boolean;
+  source: "library" | "upload";
+  /** Controlled structure: cannot be deleted or moved. */
+  system?: boolean;
+  /** Explicit sibling order; unset entries sort after seeded ones. */
+  order?: number;
+  createdAt: string;
+  createdBy: string;
+};
+
+export type EtmfClipboard = { mode: "copy" | "cut"; id: string };
+export type EtmfScope = "demo" | "staff";
+
+const TREE_KEY = "wyx-etmf-tree-v3";
+const SEEDED_AT = "2026-01-01T00:00:00.000Z";
+export const ROOT_ORDER = ["wyx", "trial-specific", "master-document", "advanced"];
+
+export const displayName = (entry: EtmfEntry) => entry.label || entry.name;
+
+export const extensionOf = (entry: EtmfEntry) =>
+  entry.kind === "file" && entry.name.includes(".")
+    ? entry.name.slice(entry.name.lastIndexOf(".") + 1).toUpperCase().slice(0, 4)
+    : "FILE";
+
+const folder = (
+  id: string,
+  name: string,
+  parentId: string | null,
+  note: string,
+  order: number,
+  system = true,
+): EtmfEntry => ({
+  id,
+  kind: "folder",
+  name,
+  parentId,
+  note,
+  order,
+  source: "library",
+  system,
+  createdAt: SEEDED_AT,
+  createdBy: "WYX",
+});
+
+const libraryFile = (section: string, file: string, index: number): EtmfEntry => ({
+  id: `wyx-sop-${section.toLowerCase()}-${String(index + 1).padStart(2, "0")}`,
+  kind: "file",
+  name: file,
+  label: sopLabel(file),
+  parentId: `wyx-sop-${section.toLowerCase()}`,
+  href: `/docs/SOP/${section}/${file}`,
+  mime: "application/pdf",
+  source: "library",
+  createdAt: SEEDED_AT,
+  createdBy: "WYX",
+});
+
+export function seedEntries(): EtmfEntry[] {
+  const entries: EtmfEntry[] = [
+    folder("wyx", "WYX", null, "Company-controlled quality system", 1),
+    folder("wyx-training", "Training Material", "wyx", "Training decks, job aids and competency records", 1),
+    folder("wyx-sop", "SOP", "wyx", "Controlled standard operating procedures", 2),
+  ];
+  sopSections.forEach((section, index) => {
+    entries.push(folder(`wyx-sop-${section.code.toLowerCase()}`, section.code, "wyx-sop", section.name, index + 1));
+    section.files.forEach((file, index) => entries.push(libraryFile(section.code, file, index)));
+  });
+  entries.push(
+    folder("trial-specific", "Trial specific", null, "Documents filed against a single study, site or subject", 2),
+    folder("master-document", "Master Document", null, "Master and template documents shared across studies", 3),
+    folder("advanced", "Advanced", null, "Reference sets: validation, migration and system evidence", 4),
+  );
+  return entries;
+}
+
+export const entryById = (entries: EtmfEntry[], id: string) => entries.find(entry => entry.id === id);
+
+export const childrenOf = (entries: EtmfEntry[], parentId: string | null) =>
+  entries
+    .filter(entry => entry.parentId === parentId)
+    .sort((left, right) => {
+      if (left.kind !== right.kind) return left.kind === "folder" ? -1 : 1;
+      const leftOrder = typeof left.order === "number" ? left.order : 999;
+      const rightOrder = typeof right.order === "number" ? right.order : 999;
+      if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+      return displayName(left).localeCompare(displayName(right), "en");
+    });
+
+export const pathOf = (entries: EtmfEntry[], id: string): EtmfEntry[] => {
+  const chain: EtmfEntry[] = [];
+  let cursor = entryById(entries, id);
+  const guard = new Set<string>();
+  while (cursor && !guard.has(cursor.id)) {
+    guard.add(cursor.id);
+    chain.unshift(cursor);
+    cursor = cursor.parentId ? entryById(entries, cursor.parentId) : undefined;
+  }
+  return chain;
+};
+
+export const descendantIds = (entries: EtmfEntry[], id: string): string[] => {
+  const collected: string[] = [];
+  const walk = (parentId: string) => {
+    entries
+      .filter(entry => entry.parentId === parentId)
+      .forEach(entry => {
+        collected.push(entry.id);
+        if (entry.kind === "folder") walk(entry.id);
+      });
+  };
+  walk(id);
+  return collected;
+};
+
+export const fileCountIn = (entries: EtmfEntry[], id: string) => {
+  const scope = new Set([id, ...descendantIds(entries, id)]);
+  return entries.reduce(
+    (total, entry) => (entry.kind === "file" && entry.parentId && scope.has(entry.parentId) ? total + 1 : total),
+    0,
+  );
+};
+
+/** True when `candidateId` is `ancestorId` or sits underneath it. */
+export const isWithin = (entries: EtmfEntry[], candidateId: string, ancestorId: string) => {
+  if (candidateId === ancestorId) return true;
+  return descendantIds(entries, ancestorId).includes(candidateId);
+};
+
+export function uniqueName(entries: EtmfEntry[], parentId: string | null, desired: string, ignoreId?: string) {
+  const taken = new Set(
+    entries
+      .filter(entry => entry.parentId === parentId && entry.id !== ignoreId)
+      .map(entry => entry.name.toLowerCase()),
+  );
+  if (!taken.has(desired.toLowerCase())) return desired;
+  const dot = desired.lastIndexOf(".");
+  const base = dot > 0 ? desired.slice(0, dot) : desired;
+  const suffix = dot > 0 ? desired.slice(dot) : "";
+  for (let index = 2; index < 500; index += 1) {
+    const candidate = `${base} (${index})${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return desired;
+}
+
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/* ------------------------------------------------------------------ */
+/* Metadata persistence                                                */
+/* ------------------------------------------------------------------ */
+
+const isEntry = (value: unknown): value is EtmfEntry => {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<EtmfEntry>;
+  return (
+    typeof candidate.id === "string" &&
+    (candidate.kind === "folder" || candidate.kind === "file") &&
+    typeof candidate.name === "string" &&
+    (candidate.parentId === null || typeof candidate.parentId === "string")
+  );
+};
+
+export function loadTree(): EtmfEntry[] {
+  if (typeof window === "undefined") return seedEntries();
+  try {
+    const raw = window.localStorage.getItem(TREE_KEY);
+    if (!raw) return seedEntries();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return seedEntries();
+    const entries = parsed.filter(isEntry);
+    if (!entries.some(entry => entry.kind === "folder" && entry.parentId === null)) return seedEntries();
+    // Trees saved before the explicit ordering landed get their seed order back.
+    const seededOrder = new Map(seedEntries().map(entry => [entry.id, entry.order]));
+    return entries.map(entry => {
+      const order = seededOrder.get(entry.id);
+      return entry.order === undefined && order !== undefined ? { ...entry, order } : entry;
+    });
+  } catch {
+    return seedEntries();
+  }
+}
+
+const saveTree = (entries: EtmfEntry[]) => {
+  try {
+    window.localStorage.setItem(TREE_KEY, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/* ------------------------------------------------------------------ */
+/* Payload storage (IndexedDB per access tier, session fallback)       */
+/* ------------------------------------------------------------------ */
+
+const DB_VERSION = 1;
+const dbPromises = new Map<string, Promise<IDBDatabase | null>>();
+const sessionBlobs = new Map<string, Blob>();
+const urlCache = new Map<string, string>();
+
+function openDb(scope: EtmfScope): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  const cached = dbPromises.get(scope);
+  if (cached) return cached;
+  const promise = new Promise<IDBDatabase | null>(resolve => {
+    try {
+      const request = indexedDB.open(`wyx-etmf-${scope}`, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  dbPromises.set(scope, promise);
+  return promise;
+}
+
+async function putBlob(scope: EtmfScope, key: string, blob: Blob): Promise<boolean> {
+  const db = await openDb(scope);
+  if (!db) {
+    sessionBlobs.set(key, blob);
+    return false;
+  }
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction("files", "readwrite");
+      transaction.objectStore("files").put(blob, key);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    return true;
+  } catch {
+    sessionBlobs.set(key, blob);
+    return false;
+  }
+}
+
+async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
+  const db = await openDb(scope);
+  if (db) {
+    try {
+      const record = await new Promise<Blob | null>((resolve, reject) => {
+        const transaction = db.transaction("files", "readonly");
+        const request = transaction.objectStore("files").get(key);
+        request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
+        request.onerror = () => reject(request.error);
+      });
+      if (record) return record;
+    } catch {
+      // fall through to the session store
+    }
+  }
+  return sessionBlobs.get(key) || null;
+}
+
+async function deleteBlob(scope: EtmfScope, key: string) {
+  const cached = urlCache.get(`${scope}:${key}`);
+  if (cached) {
+    URL.revokeObjectURL(cached);
+    urlCache.delete(`${scope}:${key}`);
+  }
+  sessionBlobs.delete(key);
+  const db = await openDb(scope);
+  if (!db) return;
+  try {
+    const transaction = db.transaction("files", "readwrite");
+    transaction.objectStore("files").delete(key);
+  } catch {
+    // deleting a missing payload is not an error worth surfacing
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Hook                                                                */
+/* ------------------------------------------------------------------ */
+
+export type EtmfFs = {
+  entries: EtmfEntry[];
+  currentId: string;
+  currentFolder: EtmfEntry;
+  selectedId: string;
+  clipboard: EtmfClipboard | null;
+  expanded: Record<string, boolean>;
+  dragOverId: string;
+  notice: string;
+  menu: { x: number; y: number; id: string } | null;
+  canManage: boolean;
+  setSelectedId: (id: string) => void;
+  setDragOverId: (id: string) => void;
+  openMenu: (x: number, y: number, id: string) => void;
+  closeMenu: () => void;
+  flash: (message: string) => void;
+  toggleFolder: (id: string) => void;
+  openFolder: (id: string) => void;
+  createFolder: (name: string, parentId?: string) => boolean;
+  renameEntry: (id: string, name: string) => boolean;
+  removeEntry: (id: string) => boolean;
+  moveTo: (id: string, targetId: string) => boolean;
+  copySelection: (id?: string) => void;
+  cutSelection: (id?: string) => void;
+  paste: (targetId?: string) => Promise<void>;
+  uploadFiles: (files: File[], targetId?: string) => Promise<void>;
+  dropOn: (event: DragEvent<HTMLElement>, targetId: string) => void;
+  resolveUrl: (entry: EtmfEntry) => Promise<string | null>;
+  download: (id: string) => Promise<void>;
+  resetLibrary: () => void;
+};
+
+export function useEtmfFileSystem(options: {
+  canManage: boolean;
+  actor: string;
+  scope: EtmfScope;
+}): EtmfFs {
+  const { canManage, actor, scope } = options;
+  const [entries, setEntries] = useState<EtmfEntry[]>(() => loadTree());
+  const [currentId, setCurrentId] = useState("wyx");
+  const [selectedId, setSelectedId] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ wyx: true, "wyx-sop": false });
+  const [clipboard, setClipboard] = useState<EtmfClipboard | null>(null);
+  const [dragOverId, setDragOverId] = useState("");
+  const [notice, setNotice] = useState("");
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firstRender = useRef(true);
+
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    saveTree(entries);
+  }, [entries]);
+
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+  }, []);
+
+  const flash = useCallback((message: string) => {
+    setNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 5000);
+  }, []);
+
+  const currentFolder = useMemo(() => {
+    const entry = entryById(entries, currentId);
+    if (entry && entry.kind === "folder") return entry;
+    return entryById(entries, "wyx") || entries.find(item => item.kind === "folder" && item.parentId === null)!;
+  }, [entries, currentId]);
+
+  const deny = useCallback(() => {
+    flash("Only the administrator credential can change the eTMF.");
+    return false;
+  }, [flash]);
+
+  const openFolder = useCallback((id: string) => {
+    const target = entryById(entries, id);
+    if (!target || target.kind !== "folder") return;
+    setCurrentId(id);
+    setSelectedId("");
+    setMenu(null);
+    setExpanded(previous => {
+      const next = { ...previous, [id]: true };
+      pathOf(entries, id).forEach(node => {
+        if (node.kind === "folder") next[node.id] = true;
+      });
+      return next;
+    });
+  }, [entries]);
+
+  const toggleFolder = useCallback((id: string) => {
+    setExpanded(previous => ({ ...previous, [id]: !previous[id] }));
+  }, []);
+
+  const createFolder = useCallback((name: string, parentId?: string) => {
+    if (!canManage) return deny();
+    const clean = name.trim().replace(/[\\/]/g, "-");
+    if (!clean) {
+      flash("A folder name is required.");
+      return false;
+    }
+    const requested = parentId ? entryById(entries, parentId) : undefined;
+    const parent = requested && requested.kind === "folder" ? requested : currentFolder;
+    const id = newId("folder");
+    const finalName = uniqueName(entries, parent.id, clean);
+    setEntries(previous => [
+      ...previous,
+      {
+        id,
+        kind: "folder",
+        name: finalName,
+        parentId: parent.id,
+        source: "upload",
+        createdAt: new Date().toISOString(),
+        createdBy: actor,
+      },
+    ]);
+    setExpanded(previous => ({ ...previous, [parent.id]: true }));
+    setSelectedId(id);
+    flash(`Created folder "${finalName}" in ${parent.name}.`);
+    return true;
+  }, [actor, canManage, currentFolder, deny, entries, flash]);
+
+  const renameEntry = useCallback((id: string, name: string) => {
+    if (!canManage) return deny();
+    const entry = entryById(entries, id);
+    if (!entry) return false;
+    const clean = name.trim().replace(/[\\/]/g, "-");
+    if (!clean) {
+      flash("A name is required.");
+      return false;
+    }
+    const hasExtension = /\.[A-Za-z0-9]{1,6}$/.test(clean);
+    const renamed =
+      entry.kind === "file" && !hasExtension && /\.[A-Za-z0-9]{1,6}$/.test(entry.name)
+        ? `${clean}${entry.name.slice(entry.name.lastIndexOf("."))}`
+        : clean;
+    const finalName = uniqueName(entries, entry.parentId, renamed, id);
+    setEntries(previous =>
+      previous.map(item =>
+        item.id === id ? { ...item, name: finalName, label: item.kind === "file" ? undefined : item.label } : item,
+      ),
+    );
+    flash(`Renamed to "${finalName}".`);
+    return true;
+  }, [canManage, deny, entries, flash]);
+
+  const removeEntry = useCallback((id: string) => {
+    if (!canManage) return deny();
+    const entry = entryById(entries, id);
+    if (!entry) return false;
+    if (!entry.parentId || (entry.kind === "folder" && entry.system)) {
+      flash("The controlled TMF structure cannot be deleted. Delete documents or folders you created instead.");
+      return false;
+    }
+    const ids = new Set([id, ...descendantIds(entries, id)]);
+    const removed = entries.filter(item => ids.has(item.id));
+    removed.forEach(item => {
+      const key = item.storageKey;
+      if (key) void deleteBlob(scope, key);
+    });
+    setEntries(previous => previous.filter(item => !ids.has(item.id)));
+    if (ids.has(currentId)) setCurrentId(entry.parentId || "wyx");
+    if (ids.has(selectedId)) setSelectedId("");
+    flash(
+      removed.length > 1
+        ? `Deleted "${displayName(entry)}" and ${removed.length - 1} item(s) inside it.`
+        : `Deleted "${displayName(entry)}".`,
+    );
+    return true;
+  }, [canManage, currentId, deny, entries, flash, scope, selectedId]);
+
+  const moveTo = useCallback((id: string, targetId: string) => {
+    if (!canManage) return deny();
+    const entry = entryById(entries, id);
+    const target = entryById(entries, targetId);
+    if (!entry || !target || target.kind !== "folder") {
+      flash("Choose a folder first.");
+      return false;
+    }
+    if (entry.parentId === targetId) {
+      flash(`"${displayName(entry)}" is already in ${target.name}.`);
+      return false;
+    }
+    if (entry.kind === "folder" && isWithin(entries, targetId, id)) {
+      flash("A folder cannot be moved inside itself.");
+      return false;
+    }
+    if (!entry.parentId || (entry.kind === "folder" && entry.system)) {
+      flash("The four top-level folders and the controlled SOP structure stay where they are.");
+      return false;
+    }
+    const name = uniqueName(entries, targetId, entry.name, id);
+    setEntries(previous => previous.map(item => (item.id === id ? { ...item, parentId: targetId, name } : item)));
+    setExpanded(previous => ({ ...previous, [targetId]: true }));
+    flash(`Moved "${displayName(entry)}" to ${target.name}.`);
+    return true;
+  }, [canManage, deny, entries, flash]);
+
+  const copySelection = useCallback((id?: string) => {
+    const target = id || selectedId;
+    if (!target) {
+      flash("Select a document or folder first.");
+      return;
+    }
+    setClipboard({ mode: "copy", id: target });
+    flash("Copied. Open a folder and press Ctrl/Cmd+V, or use Paste.");
+  }, [flash, selectedId]);
+
+  const cutSelection = useCallback((id?: string) => {
+    const target = id || selectedId;
+    if (!target) {
+      flash("Select a document or folder first.");
+      return;
+    }
+    setClipboard({ mode: "cut", id: target });
+    flash("Cut. Open a folder and press Ctrl/Cmd+V, or use Paste.");
+  }, [flash, selectedId]);
+
+  const cloneInto = useCallback(async (sourceId: string, parentId: string, snapshot: EtmfEntry[]) => {
+    const source = entryById(snapshot, sourceId);
+    if (!source) return [] as EtmfEntry[];
+    const copyId = newId(source.kind);
+    const copy: EtmfEntry = {
+      ...source,
+      id: copyId,
+      parentId,
+      name: uniqueName(snapshot, parentId, source.name),
+      system: false,
+      order: undefined,
+      createdAt: new Date().toISOString(),
+      createdBy: actor,
+    };
+    if (source.kind === "file" && source.storageKey) {
+      const blob = await getBlob(scope, source.storageKey);
+      if (blob) {
+        copy.storageKey = copyId;
+        copy.volatile = !(await putBlob(scope, copyId, blob));
+      }
+    }
+    const collected: EtmfEntry[] = [copy];
+    if (source.kind === "folder") {
+      const children = snapshot.filter(item => item.parentId === source.id);
+      for (const child of children) {
+        collected.push(...(await cloneInto(child.id, copyId, snapshot)));
+      }
+    }
+    return collected;
+  }, [actor, scope]);
+
+  const paste = useCallback(async (targetId?: string) => {
+    if (!canManage) {
+      deny();
+      return;
+    }
+    if (!clipboard) {
+      flash("Nothing has been copied yet.");
+      return;
+    }
+    const requested = targetId ? entryById(entries, targetId) : undefined;
+    const target = requested && requested.kind === "folder" ? requested : currentFolder;
+    const source = entryById(entries, clipboard.id);
+    if (!source) {
+      setClipboard(null);
+      flash("The copied item no longer exists.");
+      return;
+    }
+    if (clipboard.mode === "cut") {
+      const moved = moveTo(clipboard.id, target.id);
+      if (moved) setClipboard(null);
+      return;
+    }
+    const clones = await cloneInto(clipboard.id, target.id, entries);
+    if (!clones.length) {
+      flash("Nothing to paste.");
+      return;
+    }
+    setEntries(previous => [...previous, ...clones]);
+    flash(`Pasted "${displayName(source)}" into ${target.name}.`);
+  }, [canManage, clipboard, cloneInto, currentFolder, deny, entries, flash, moveTo]);
+
+  const uploadFiles = useCallback(async (files: File[], targetId?: string) => {
+    if (!canManage) {
+      deny();
+      return;
+    }
+    if (!files.length) return;
+    const destination = entryById(entries, targetId || currentId);
+    if (!destination || destination.kind !== "folder") {
+      flash("Open a folder before uploading.");
+      return;
+    }
+    const created: EtmfEntry[] = [];
+    let rejected = 0;
+    for (const file of files) {
+      if (file.size > 40 * 1024 * 1024) {
+        rejected += 1;
+        continue;
+      }
+      const id = newId("file");
+      const persisted = await putBlob(scope, id, file);
+      created.push({
+        id,
+        kind: "file",
+        name: uniqueName([...entries, ...created], destination.id, file.name),
+        parentId: destination.id,
+        mime: file.type || "application/octet-stream",
+        size: file.size,
+        storageKey: id,
+        volatile: !persisted,
+        source: "upload",
+        createdAt: new Date().toISOString(),
+        createdBy: actor,
+      });
+    }
+    if (!created.length) {
+      flash("Nothing was uploaded. Files above 40 MB are not accepted in this browser workspace.");
+      return;
+    }
+    setEntries(previous => [...previous, ...created]);
+    setCurrentId(destination.id);
+    setSelectedId(created[0].id);
+    const skipped = rejected ? ` ${rejected} file(s) were over 40 MB and skipped.` : "";
+    const volatile = created.some(item => item.volatile)
+      ? " Browser storage is unavailable, so these files last for this session only."
+      : "";
+    flash(`Uploaded ${created.length} file(s) to ${destination.name}.${skipped}${volatile}`);
+  }, [actor, canManage, currentId, deny, entries, flash, scope]);
+
+  const dropOn = useCallback((event: DragEvent<HTMLElement>, targetId: string) => {
+    const files = Array.from(event.dataTransfer.files || []);
+    setDragOverId("");
+    if (files.length) {
+      void uploadFiles(files, targetId);
+      return;
+    }
+    const dragged = event.dataTransfer.getData("application/x-wyx-etmf");
+    if (dragged) moveTo(dragged, targetId);
+  }, [moveTo, uploadFiles]);
+
+  const resolveUrl = useCallback(async (entry: EtmfEntry) => {
+    if (entry.href) return entry.href;
+    const key = entry.storageKey || entry.id;
+    const cacheKey = `${scope}:${key}`;
+    const cached = urlCache.get(cacheKey);
+    if (cached) return cached;
+    const blob = await getBlob(scope, key);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    urlCache.set(cacheKey, url);
+    return url;
+  }, [scope]);
+
+  const download = useCallback(async (id: string) => {
+    const entry = entryById(entries, id);
+    if (!entry || entry.kind !== "file") return;
+    if (!canManage) {
+      deny();
+      return;
+    }
+    const url = await resolveUrl(entry);
+    if (!url) {
+      flash("The file payload is no longer in this browser. Upload the document again.");
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = entry.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, [canManage, deny, entries, flash, resolveUrl]);
+
+  const resetLibrary = useCallback(() => {
+    if (!canManage) {
+      deny();
+      return;
+    }
+    setEntries(seedEntries());
+    setCurrentId("wyx");
+    setSelectedId("");
+    setClipboard(null);
+    setMenu(null);
+    flash("eTMF restored to the seeded structure and SOP library.");
+  }, [canManage, deny, flash]);
+
+  return {
+    entries,
+    currentId,
+    currentFolder,
+    selectedId,
+    clipboard,
+    expanded,
+    dragOverId,
+    notice,
+    menu,
+    canManage,
+    setSelectedId,
+    setDragOverId,
+    openMenu: (x, y, id) => setMenu({ x, y, id }),
+    closeMenu: () => setMenu(null),
+    flash,
+    toggleFolder,
+    openFolder,
+    createFolder,
+    renameEntry,
+    removeEntry,
+    moveTo,
+    copySelection,
+    cutSelection,
+    paste,
+    uploadFiles,
+    dropOn,
+    resolveUrl,
+    download,
+    resetLibrary,
+  };
+}
