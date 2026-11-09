@@ -656,7 +656,34 @@ export function useEtmfFileSystem(options: {
   }, [moveTo, uploadFiles]);
 
   const resolveUrl = useCallback(async (entry: EtmfEntry) => {
-    if (entry.href) return entry.href;
+    if (entry.href) {
+      const cacheKey = `${scope}:href:${entry.href}`;
+      const cached = urlCache.get(cacheKey);
+      if (cached) return cached;
+      try {
+        const response = await fetch(entry.href);
+        if (!response.ok) return entry.href;
+        const blob = await response.blob();
+        // The static host serves PDFs as `application/octet-stream`, which makes the
+        // browser download them instead of rendering inline. Re-type to the entry's
+        // declared MIME (library PDFs are always application/pdf) so the eTMF reader
+        // shows a review-only inline view rather than triggering a download.
+        const type =
+          entry.mime && entry.mime !== "application/octet-stream"
+            ? entry.mime
+            : blob.type && blob.type !== "application/octet-stream"
+              ? blob.type
+              : entry.name.toLowerCase().endsWith(".pdf")
+                ? "application/pdf"
+                : "application/octet-stream";
+        const typed = type !== blob.type ? blob.slice(0, blob.size, type) : blob;
+        const url = URL.createObjectURL(typed);
+        urlCache.set(cacheKey, url);
+        return url;
+      } catch {
+        return entry.href;
+      }
+    }
     const key = entry.storageKey || entry.id;
     const cacheKey = `${scope}:${key}`;
     const cached = urlCache.get(cacheKey);
