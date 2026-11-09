@@ -33,6 +33,8 @@ export type EtmfEntry = {
   source: "library" | "upload";
   /** Controlled structure: cannot be deleted or moved. */
   system?: boolean;
+  /** Administrator-only: hidden from every non-admin role. */
+  restricted?: boolean;
   /** Explicit sibling order; unset entries sort after seeded ones. */
   order?: number;
   createdAt: string;
@@ -60,6 +62,7 @@ const folder = (
   note: string,
   order: number,
   system = true,
+  restricted = false,
 ): EtmfEntry => ({
   id,
   kind: "folder",
@@ -69,6 +72,7 @@ const folder = (
   order,
   source: "library",
   system,
+  restricted,
   createdAt: SEEDED_AT,
   createdBy: "WYX",
 });
@@ -98,8 +102,8 @@ export function seedEntries(): EtmfEntry[] {
   });
   entries.push(
     folder("trial-specific", "Trial specific", null, "Documents filed against a single study, site or subject", 2),
-    folder("master-document", "Master Document", null, "Master and template documents shared across studies", 3),
-    folder("advanced", "Advanced", null, "Reference sets: validation, migration and system evidence", 4),
+    folder("master-document", "Master Document", null, "Master and template documents shared across studies", 3, true, true),
+    folder("advanced", "Advanced", null, "Reference sets: validation, migration and system evidence", 4, true, true),
   );
   return entries;
 }
@@ -116,6 +120,31 @@ export const childrenOf = (entries: EtmfEntry[], parentId: string | null) =>
       if (leftOrder !== rightOrder) return leftOrder - rightOrder;
       return displayName(left).localeCompare(displayName(right), "en");
     });
+
+/**
+ * Entries a role is allowed to see. Administrators see the full tree, including
+ * the `restricted` root folders (Master Document, Advanced). Every other role
+ * loses those roots and everything nested beneath them, so the documents are
+ * never rendered, counted or reachable for non-admins.
+ */
+export const computeVisibleEntries = (entries: EtmfEntry[], canManage: boolean): EtmfEntry[] => {
+  if (canManage) return entries;
+  const blocked = new Set<string>();
+  entries.forEach(entry => {
+    if (entry.parentId === null && entry.restricted) blocked.add(entry.id);
+  });
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const entry of entries) {
+      if (entry.parentId && blocked.has(entry.parentId) && !blocked.has(entry.id)) {
+        blocked.add(entry.id);
+        changed = true;
+      }
+    }
+  }
+  return entries.filter(entry => !blocked.has(entry.id));
+};
 
 export const pathOf = (entries: EtmfEntry[], id: string): EtmfEntry[] => {
   const chain: EtmfEntry[] = [];
@@ -314,6 +343,8 @@ async function deleteBlob(scope: EtmfScope, key: string) {
 
 export type EtmfFs = {
   entries: EtmfEntry[];
+  /** Entries the current role may see (restricted roots hidden for non-admins). */
+  visibleEntries: EtmfEntry[];
   currentId: string;
   currentFolder: EtmfEntry;
   selectedId: string;
@@ -334,6 +365,7 @@ export type EtmfFs = {
   renameEntry: (id: string, name: string) => boolean;
   removeEntry: (id: string) => boolean;
   moveTo: (id: string, targetId: string) => boolean;
+  copyTo: (id: string, targetId: string) => Promise<boolean>;
   copySelection: (id?: string) => void;
   cutSelection: (id?: string) => void;
   paste: (targetId?: string) => Promise<void>;
@@ -360,6 +392,8 @@ export function useEtmfFileSystem(options: {
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstRender = useRef(true);
+
+  const visibleEntries = useMemo(() => computeVisibleEntries(entries, canManage), [entries, canManage]);
 
   useEffect(() => {
     if (firstRender.current) {
@@ -596,6 +630,36 @@ export function useEtmfFileSystem(options: {
     flash(`Pasted "${displayName(source)}" into ${target.name}.`);
   }, [canManage, clipboard, cloneInto, currentFolder, deny, entries, flash, moveTo]);
 
+  // Deep-copy an entry (folder + every nested file) into a target folder. Used by
+  // the "Copy" context action and by an Alt/Option-drag, so a folder and all of its
+  // documents land in the destination together.
+  const copyTo = useCallback(async (id: string, targetId: string) => {
+    if (!canManage) return deny();
+    const source = entryById(entries, id);
+    const target = entryById(entries, targetId);
+    if (!source || !target || target.kind !== "folder") {
+      flash("Choose a folder first.");
+      return false;
+    }
+    if (source.parentId === targetId) {
+      flash(`"${displayName(source)}" is already in ${target.name}.`);
+      return false;
+    }
+    if (source.kind === "folder" && isWithin(entries, targetId, id)) {
+      flash("A folder cannot be copied inside itself.");
+      return false;
+    }
+    const clones = await cloneInto(id, targetId, entries);
+    if (!clones.length) {
+      flash("Nothing to copy.");
+      return false;
+    }
+    setEntries(previous => [...previous, ...clones]);
+    setExpanded(previous => ({ ...previous, [targetId]: true }));
+    flash(`Copied "${displayName(source)}" into ${target.name}.`);
+    return true;
+  }, [canManage, cloneInto, deny, entries, flash]);
+
   const uploadFiles = useCallback(async (files: File[], targetId?: string) => {
     if (!canManage) {
       deny();
@@ -652,8 +716,12 @@ export function useEtmfFileSystem(options: {
       return;
     }
     const dragged = event.dataTransfer.getData("application/x-wyx-etmf");
-    if (dragged) moveTo(dragged, targetId);
-  }, [moveTo, uploadFiles]);
+    if (dragged) {
+      // Hold Alt/Option while dropping to copy (folder + its files) instead of move.
+      if (event.altKey) void copyTo(dragged, targetId);
+      else moveTo(dragged, targetId);
+    }
+  }, [moveTo, copyTo, uploadFiles]);
 
   const resolveUrl = useCallback(async (entry: EtmfEntry) => {
     if (entry.href) {
@@ -730,6 +798,7 @@ export function useEtmfFileSystem(options: {
 
   return {
     entries,
+    visibleEntries,
     currentId,
     currentFolder,
     selectedId,
@@ -750,6 +819,7 @@ export function useEtmfFileSystem(options: {
     renameEntry,
     removeEntry,
     moveTo,
+    copyTo,
     copySelection,
     cutSelection,
     paste,

@@ -8,6 +8,7 @@ import {
   entryById,
   extensionOf,
   fileCountIn,
+  isWithin,
   pathOf,
   type EtmfEntry,
   type EtmfFs,
@@ -65,7 +66,8 @@ function TreeFolder({
   onOpen,
   onNavigate,
 }: ExplorerProps & { entry: EtmfEntry; depth: number }) {
-  const children = childrenOf(fs.entries, entry.id);
+  const visible = fs.visibleEntries;
+  const children = childrenOf(visible, entry.id);
   const folders = children.filter(item => item.kind === "folder");
   const files = children.filter(item => item.kind === "file");
   const open = Boolean(fs.expanded[entry.id]);
@@ -110,7 +112,8 @@ function TreeFolder({
         <span className="tree-caret">{open ? "⌄" : "›"}</span>
         <span className={`tree-folder ${open ? "open" : ""}`} aria-hidden="true" />
         <span className="tree-name">{entry.name}</span>
-        <span className="tree-count">({fileCountIn(fs.entries, entry.id)})</span>
+        {entry.restricted && <span className="tree-lock" title="Administrator only">admin</span>}
+        <span className="tree-count">({fileCountIn(visible, entry.id)})</span>
       </button>
       {open && (
         <div className="tree-branch">
@@ -152,7 +155,7 @@ function TreeFolder({
 
 export function EtmfTreeNav(props: ExplorerProps) {
   const { fs } = props;
-  const roots = childrenOf(fs.entries, null);
+  const roots = childrenOf(fs.visibleEntries, null);
   return (
     <div className="sop-tree etmf-tree">
       <p className="file-manager-title">eTMF FILES</p>
@@ -177,12 +180,19 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
 
-  const folder = fs.currentFolder;
-  const children = childrenOf(fs.entries, folder.id);
+  const [moveId, setMoveId] = useState<string | null>(null);
+  const visible = fs.visibleEntries;
+  const currentEntry = entryById(visible, fs.currentId);
+  const folder =
+    (currentEntry && currentEntry.kind === "folder"
+      ? currentEntry
+      : entryById(visible, "wyx")) ||
+    visible.find(item => item.kind === "folder" && item.parentId === null)!;
+  const children = childrenOf(visible, folder.id);
   const folders = children.filter(item => item.kind === "folder");
   const files = children.filter(item => item.kind === "file");
-  const chain = pathOf(fs.entries, folder.id);
-  const menuEntry = fs.menu ? entryById(fs.entries, fs.menu.id) : undefined;
+  const chain = pathOf(visible, folder.id);
+  const menuEntry = fs.menu ? entryById(visible, fs.menu.id) : undefined;
   const deletable = Boolean(menuEntry && menuEntry.parentId && !(menuEntry.kind === "folder" && menuEntry.system));
 
   useEffect(() => {
@@ -453,11 +463,11 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
           </button>
           <button
             onClick={() => {
-              fs.cutSelection(menuEntry.id);
               fs.closeMenu();
+              setMoveId(menuEntry.id);
             }}
           >
-            Cut
+            Move to…
           </button>
           <button
             onClick={() => {
@@ -484,6 +494,41 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
           <span>{menuEntry.kind === "folder" ? "Folder" : "Document"}</span>
         </div>
       )}
+
+      {moveId && (() => {
+        const moveEntry = entryById(visible, moveId);
+        if (!moveEntry) return null;
+        const targets = visible.filter(
+          target =>
+            target.kind === "folder" &&
+            target.id !== moveId &&
+            !isWithin(visible, target.id, moveId),
+        );
+        return (
+          <div className="item-query-overlay" onClick={() => setMoveId(null)}>
+            <div className="item-query-modal move-picker" onClick={event => event.stopPropagation()}>
+              <header>
+                <b>Move "{displayName(moveEntry)}" to…</b>
+                <button onClick={() => setMoveId(null)} aria-label="Close">×</button>
+              </header>
+              <div className="move-list">
+                {targets.length === 0 && <p className="etmf-empty-hint">No other folders are available.</p>}
+                {targets.map(target => (
+                  <button
+                    key={target.id}
+                    className="move-target"
+                    onClick={() => {
+                      if (fs.moveTo(moveId, target.id)) setMoveId(null);
+                    }}
+                  >
+                    {pathOf(visible, target.id).map(node => node.name).join(" / ")}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </article>
   );
 }

@@ -223,3 +223,10 @@
 .etmf-tile-icon.file{background:#eef4f7;color:#3f6472;border:1px solid #d6e2e7}
 .etmf-empty{min-height:240px}
 .etmf-menu{z-index:60}
+.tree-lock{margin-left:6px;padding:0 5px;font-size:7px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:#b0801f;border-radius:3px;line-height:14px}
+.move-picker{width:min(440px,100%)}
+.move-picker header b{font-size:12px}
+.move-list{display:grid;gap:6px;max-height:52vh;overflow:auto;margin-top:4px}
+.move-target{text-align:left;border:1px solid var(--appline);background:#fff;color:var(--appink);font-family:inherit;font-size:11px;padding:9px 11px;border-radius:4px;cursor:pointer}
+.move-target:hover{border-color:var(--appaqua);background:#f7fbfa}
+.etmf-empty-hint{color:var(--appmuted);font-size:9px;padding:6px 2px}
