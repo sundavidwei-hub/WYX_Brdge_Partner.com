@@ -277,3 +277,26 @@
 .etmf-clipboard-text small{font-size:8px;color:#4f7c86}
 .etmf-clipboard button{border:1px solid var(--appaqua);background:#fff;color:#147184;padding:4px 10px;font-size:9px;border-radius:3px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .etmf-clipboard button:hover{background:#147184;color:#fff}
+
+/* Activity Log — cross-database audit of what each user did and when */
+.activity-log-panel .card-head p{margin:2px 0 0;color:var(--appmuted);font-size:9px;line-height:1.5;max-width:62ch}
+.activity-log-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:14px 0}
+.activity-log-controls label{display:grid;gap:4px;font-size:8px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--appmuted)}
+.activity-log-controls select{border:1px solid var(--appline);border-radius:4px;padding:6px 8px;font-family:inherit;font-size:11px;color:var(--appink);background:#fff;min-width:160px}
+.activity-log-controls button{border:1px solid var(--appline);background:#fff;color:var(--appink);padding:7px 12px;font-size:10px;border-radius:4px;cursor:pointer;font-family:inherit}
+.activity-log-controls button:hover{border-color:var(--appaqua)}
+.activity-log-controls button.danger{border-color:#e7b6ac;color:#b3402c}
+.activity-log-controls button.danger:hover{background:#b3402c;color:#fff}
+.activity-log-empty{color:var(--appmuted);font-size:10px;line-height:1.6;background:#f7faf9;border:1px dashed var(--appline);border-radius:4px;padding:14px 16px}
+.activity-log-table{border:1px solid var(--appline);border-radius:5px;overflow:hidden;font-size:10px}
+.al-row{display:grid;grid-template-columns:88px 70px 130px 92px 1fr 1.4fr;gap:10px;padding:8px 12px;border-top:1px solid var(--appline);align-items:start}
+.al-row:first-child{border-top:0}
+.al-head{background:#102b35;color:#fff;font-size:8px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;position:sticky;top:0}
+.al-row:not(.al-head):nth-child(even){background:#f7faf9}
+.al-row span{line-height:1.4;color:var(--appink);word-break:break-word}
+.al-row .al-user{display:grid;gap:1px}
+.al-row .al-user small{color:var(--appmuted);font-size:8px}
+.al-row .al-db{font-weight:700;color:#147184}
+.al-row .al-action{font-weight:600}
+.al-row .al-detail{color:#3a4b52}
+@media(max-width:900px){.al-row{grid-template-columns:1fr 1fr;gap:4px 12px}.al-head{display:none}.al-row span[data-label]:before{content:attr(data-label);display:block;font-size:7px;letter-spacing:.05em;text-transform:uppercase;color:var(--appmuted)}}

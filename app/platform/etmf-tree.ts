@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { sopLabel, sopSections } from "./sop-library";
+import { recordActivity } from "./activity-log";
 
 /**
  * eTMF folder model.
@@ -516,6 +517,7 @@ export function useEtmfFileSystem(options: {
     setExpanded(previous => ({ ...previous, [parent.id]: true }));
     setSelectedId(id);
     flash(`Created folder "${finalName}" in ${parent.name}.`);
+    recordActivity({database:"eTMF",action:"Created folder",detail:`"${finalName}" in ${parent.name}`});
     return true;
   }, [actor, canManage, currentFolder, deny, entries, flash]);
 
@@ -540,6 +542,7 @@ export function useEtmfFileSystem(options: {
       ),
     );
     flash(`Renamed to "${finalName}".`);
+    recordActivity({database:"eTMF",action:"Renamed",detail:`"${finalName}"`});
     return true;
   }, [canManage, deny, entries, flash]);
 
@@ -558,6 +561,7 @@ export function useEtmfFileSystem(options: {
       if (key) void deleteBlob(scope, key);
     });
     setEntries(previous => previous.filter(item => !ids.has(item.id)));
+    recordActivity({database:"eTMF",action:"Deleted",detail:`"${displayName(entry)}"${removed.length>1?` + ${removed.length-1} item(s)`:""}`});
     if (ids.has(currentId)) setCurrentId(entry.parentId || "wyx");
     if (ids.has(selectedId)) setSelectedId("");
     flash(
@@ -592,6 +596,7 @@ export function useEtmfFileSystem(options: {
     setEntries(previous => previous.map(item => (item.id === id ? { ...item, parentId: targetId, name } : item)));
     setExpanded(previous => ({ ...previous, [targetId]: true }));
     flash(`Moved "${displayName(entry)}" to ${target.name}.`);
+    recordActivity({database:"eTMF",action:"Moved",detail:`"${displayName(entry)}" → ${target.name}`});
     return true;
   }, [canManage, deny, entries, flash]);
 
@@ -816,6 +821,7 @@ export function useEtmfFileSystem(options: {
       return;
     }
     setEntries(previous => [...previous, ...outcome.created]);
+    recordActivity({database:"eTMF",action:"Pasted",detail:`"${displayName(source)}" → ${target.name} (${outcome.copied} docs, ${outcome.folders} folders${outcome.skipped?`, ${outcome.skipped} skipped`:""})`});
     flash(summarizeCopy("Pasted", displayName(source), target.name, outcome));
   }, [canManage, clipboard, copyEntry, currentFolder, deny, entries, flash, moveTo, summarizeCopy]);
 
@@ -844,6 +850,7 @@ export function useEtmfFileSystem(options: {
       return false;
     }
     setEntries(previous => [...previous, ...outcome.created]);
+    recordActivity({database:"eTMF",action:"Copied",detail:`"${displayName(source)}" → ${target.name} (${outcome.copied} docs, ${outcome.folders} folders${outcome.skipped?`, ${outcome.skipped} skipped`:""})`});
     setExpanded(previous => ({ ...previous, [targetId]: true }));
     flash(summarizeCopy("Copied", displayName(source), target.name, outcome));
     return true;
@@ -910,6 +917,7 @@ export function useEtmfFileSystem(options: {
       return;
     }
     setEntries(previous => [...previous, ...created]);
+    recordActivity({database:"eTMF",action:"Uploaded files",detail:`${created.length} file(s) to ${destination.name}${duplicates?`, ${duplicates} duplicate(s) rejected`:""}`});
     setCurrentId(destination.id);
     setSelectedId(created[0].id);
     const skipped = rejected ? ` ${rejected} file(s) were over 40 MB and skipped.` : "";
