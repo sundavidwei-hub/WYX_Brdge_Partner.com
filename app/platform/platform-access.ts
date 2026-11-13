@@ -84,6 +84,12 @@ export function clearPlatformSession(): void {
 // sandbox cleanup and archiving never recurse through the shim.
 let rawStorage: Storage | null = null;
 
+/** The un-shimmed Storage. Shared-workspace import must target the company namespace. */
+export function rawLocalStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  return rawStorage ?? window.localStorage;
+}
+
 export function installDemoSandbox(): boolean {
   if (typeof window === "undefined") return false;
   const scope = window as unknown as Record<string, unknown>;

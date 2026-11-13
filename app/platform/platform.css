@@ -300,3 +300,21 @@
 .al-row .al-action{font-weight:600}
 .al-row .al-detail{color:#3a4b52}
 @media(max-width:900px){.al-row{grid-template-columns:1fr 1fr;gap:4px 12px}.al-head{display:none}.al-row span[data-label]:before{content:attr(data-label);display:block;font-size:7px;letter-spacing:.05em;text-transform:uppercase;color:var(--appmuted)}}
+.share-card{display:grid;gap:14px}
+.share-card .card-head h2{margin:2px 0 4px}
+.share-card .card-head p{font-size:10px;color:var(--appmuted);max-width:760px;line-height:1.5}
+.share-meta{display:flex;flex-wrap:wrap;gap:6px 20px;padding:10px 12px;border:1px solid var(--appline);border-radius:6px;background:#f7faf9;font-size:10px;color:#3a4b52}
+.share-meta b{color:#147184}
+.share-publish,.share-link{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.share-publish label,.share-link label{display:grid;gap:5px;font-size:9px;letter-spacing:.04em;text-transform:uppercase;color:var(--appmuted)}
+.share-publish input,.share-link input{width:290px;max-width:100%;padding:8px 10px;border:1px solid var(--appline);border-radius:5px;font-size:11px;color:var(--appink);background:#fff}
+.share-link input{width:520px;font-family:var(--font-mono,monospace);font-size:10px;text-transform:none;letter-spacing:0}
+.share-publish button,.share-link button{padding:9px 14px;border:1px solid var(--appline);border-radius:5px;background:#fff;color:#147184;font-size:10px;font-weight:600;cursor:pointer}
+.share-publish button.new-action{background:#147184;border-color:#147184;color:#fff}
+.share-publish button:disabled,.share-link button:disabled{opacity:.5;cursor:not-allowed}
+.share-publish button:hover:not(:disabled),.share-link button:hover:not(:disabled){border-color:#147184}
+.share-message{margin:0;padding:9px 12px;border-left:3px solid #147184;background:#eaf4f6;font-size:10px;color:#0d4d5b;line-height:1.5}
+.share-hint,.share-note{margin:0;font-size:9px;color:var(--appmuted);line-height:1.6}
+.review-login-banner{display:grid;gap:4px;margin:14px 0 0;padding:12px 14px;border:1px solid #9fe1cb;border-left:3px solid #0f6e56;border-radius:6px;background:#e1f5ee}
+.review-login-banner b{font-size:11px;color:#085041}
+.review-login-banner span{font-size:10px;line-height:1.5;color:#0f6e56}
