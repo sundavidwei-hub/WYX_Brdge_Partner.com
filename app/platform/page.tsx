@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./platform.css";
 import { EtmfFolderPanel, EtmfTreeNav } from "./etmf-explorer";
-import { displayName, useEtmfFileSystem, type EtmfEntry } from "./etmf-tree";
+import { displayName, registerRemoteBlobResolver, useEtmfFileSystem, type EtmfEntry } from "./etmf-tree";
 import { edcSitesByTrial, type EdcSite } from "./edc-navigation";
 import { wyxTemplateFields } from "./edc-template";
 import EnhancedEdcCrf, { type ScreeningRecord } from "./enhanced-edc-crf";
@@ -15,7 +15,7 @@ import { extractPdfText } from "./pdf-extract";
 import { buildRegistration, buildTrialFromProtocol, formatFileSize, generalTemplateSummary, loadProtocolRegistry, parseProtocol, saveProtocolRegistry, type ProtocolMetadata, type ProtocolRegistration } from "./protocol-trial";
 import { DEMO_PASSWORD, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, readPlatformSession, roleTier, writePlatformSession, type AccessTier } from "./platform-access";
 import { recordActivity, getActivities, clearActivities, type ActivityEntry } from "./activity-log";
-import { applySharedWorkspace, clearReviewParam, collectSharedSnapshot, currentReviewCode, fetchSharedMetadata, fetchSharedWorkspace, formatSharedBytes, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedReviewAppliedAt, type SharedMetadata } from "./shared-state";
+import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureSharedBlob, fetchSharedMetadata, fetchSharedWorkspace, hasRestoredWorkspace, isPublisherBrowser, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedReviewAppliedAt, type PublishProgress, type SharedMetadata } from "./shared-state";
 
 /**
  * Restore the signed-in session before React mounts. A demo session installs the
@@ -259,7 +259,7 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   const openEtmfEntry = async (entry: EtmfEntry) => {
     const url = await etmfFs.resolveUrl(entry);
     if (!url) {
-      etmfFs.flash("The file payload is not in this browser. Upload the document again.");
+      etmfFs.flash("This document's content is not published to the shared workspace yet. Its name and metadata are visible; ask the administrator to publish the remaining documents.");
       return;
     }
     setSelectedSop({
@@ -280,63 +280,85 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   const [activities,setActivities]=useState<ActivityEntry[]>([]); const [activityDb,setActivityDb]=useState("");
   useEffect(()=>{ if(active!=="activity")return; setActivities(getActivities({database:activityDb||undefined})); },[active,activityDb]);
 
-  /* Shared review workspace: publish from one browser, restore on another. */
+  /* Shared review workspace: publish from one browser, restore on any signed-in device. */
   const [sharePassword,setSharePassword]=useState("");
   const [shareCode,setShareCode]=useState(currentReviewCode());
   const [shareMeta,setShareMeta]=useState<SharedMetadata|null>(null);
   const [shareBusy,setShareBusy]=useState(false);
   const [shareMessage,setShareMessage]=useState("");
+  const [shareProgress,setShareProgress]=useState<PublishProgress|null>(null);
+  const [shareSyncAll,setShareSyncAll]=useState(false);
   const [reviewReady,setReviewReady]=useState(false);
   const reviewEffectRef=useRef(false);
+
+  // A reviewer's browser holds the published metadata only. When a document is
+  // opened, the eTMF filesystem asks this resolver for the missing bytes.
+  useEffect(()=>{registerRemoteBlobResolver(ensureSharedBlob);return()=>registerRemoteBlobResolver(null)},[]);
+
+  const restoreWorkspace=async(code:string)=>{
+    const workspace=await fetchSharedWorkspace(code);
+    setShareMeta({published:true,publishedAt:workspace.publishedAt,publishedBy:workspace.publishedBy,counts:workspace.counts});
+    if(sharedReviewAppliedAt()!==workspace.publishedAt){
+      await applySharedWorkspace(workspace);
+      setReviewReady(true);
+      window.location.reload();
+    }else setReviewReady(true);
+  };
   useEffect(()=>{
     if(reviewEffectRef.current)return;
     reviewEffectRef.current=true;
     let cancelled=false;
     void (async()=>{
-      try{const meta=await fetchSharedMetadata();if(!cancelled)setShareMeta(meta)}catch{/* server unavailable */}
+      let meta:SharedMetadata|null=null;
+      try{meta=await fetchSharedMetadata();if(!cancelled)setShareMeta(meta)}catch{/* server unavailable */}
+      const linkCode=reviewCodeFromUrl();
       const code=currentReviewCode();
       if(!cancelled)setShareCode(code);
-      // Only a browser that explicitly opened the review link auto-restores.
-      // The issuing browser keeps the code for display but never overwrites its own work.
-      const linkCode=reviewCodeFromUrl();
-      if(!linkCode)return;
+      if(!code||!meta?.published)return;
+      // The publishing browser must never overwrite its own work by accident.
+      // A browser holding fewer eTMF files than the published snapshot is a
+      // fresh reviewer (or one still on the pristine seeded library); a browser
+      // holding at least as many files without a restore marker is the source.
+      if(!linkCode&&isPublisherBrowser())return;
+      if(!linkCode&&!hasRestoredWorkspace()){
+        let localFiles=0;
+        try{const tree=JSON.parse(window.localStorage.getItem("wyx-etmf-tree-v3")||"[]");localFiles=Array.isArray(tree)?tree.filter((item:{kind?:string})=>item?.kind==="file").length:0}catch{localFiles=0}
+        if(localFiles>=(meta.counts?.files||0))return;
+      }
+      if(!linkCode&&sharedReviewAppliedAt()===meta.publishedAt){setReviewReady(true);return}
       try{
-        const workspace=await fetchSharedWorkspace(code);
-        if(cancelled)return;
-        setShareMeta({published:true,publishedAt:workspace.publishedAt,publishedBy:workspace.publishedBy,counts:workspace.counts});
-        if(sharedReviewAppliedAt()!==workspace.publishedAt){
-          await applySharedWorkspace(workspace);
-          setReviewReady(true);
-          window.location.reload();
-        }else setReviewReady(true);
+        if(!cancelled)setShareMessage("Loading the published workspace…");
+        await restoreWorkspace(code);
+        if(!cancelled)setShareMessage("");
       }catch(error){
-        if(!cancelled)setShareMessage(error instanceof Error?error.message:"This review link could not be loaded.");
+        if(!cancelled)setShareMessage(error instanceof Error?error.message:"This published workspace could not be loaded.");
       }
     })();
     return()=>{cancelled=true};
   },[]);
   const publishWorkspace=async()=>{
     if(shareBusy)return;
-    setShareBusy(true);setShareMessage("");
+    setShareBusy(true);setShareMessage("");setShareProgress(null);
     try{
       recordActivity({database:"Platform",action:"Published shared review workspace",detail:"Other devices can restore this workspace from the private review link"});
-      const snapshot=await collectSharedSnapshot();
-      const result=await publishSharedWorkspace(snapshot,sharePassword);
+      const result=await publishSharedWorkspace(sharePassword,{
+        maxUploadBytes:shareSyncAll?Number.MAX_SAFE_INTEGER:undefined,
+        onProgress:progress=>setShareProgress(progress),
+      });
       setShareCode(result.reviewCode);setShareMeta(result);setSharePassword("");rememberReviewCode(result.reviewCode);
       if(reviewCodeFromUrl())clearReviewParam();
       setActivities(getActivities({database:activityDb||undefined}));
-      setShareMessage(`Published ${formatSharedBytes(result.counts?.bytes||0)} — ${result.counts?.files||0} eTMF files, ${result.counts?.blobs||0} uploaded documents, ${result.counts?.activity||0} activity events. Share the link below.`);
+      const pending=result.pending||0;
+      setShareMessage(`Published ${result.counts?.files||0} eTMF files, ${result.counts?.blobs||0} documents available to reviewers, ${result.counts?.activity||0} activity events.${pending>0?` ${pending} large documents are listed but their content stays on this device — click Publish again to continue the upload.`:" All published documents are readable on other devices."}`);
     }catch(error){setShareMessage(error instanceof Error?error.message:"Publish failed.")}
-    finally{setShareBusy(false)}
+    finally{setShareBusy(false);setShareProgress(null)}
   };
   const reloadSharedWorkspace=async()=>{
     if(!shareCode){setShareMessage("Open the private review link first.");return}
     if(shareBusy)return;
     setShareBusy(true);setShareMessage("");
     try{
-      const workspace=await fetchSharedWorkspace(shareCode);
-      await applySharedWorkspace(workspace);
-      setShareMeta({published:true,publishedAt:workspace.publishedAt,publishedBy:workspace.publishedBy,counts:workspace.counts});
+      await restoreWorkspace(shareCode);
       setShareMessage("Shared workspace restored. Reloading…");
       window.location.reload();
     }catch(error){setShareMessage(error instanceof Error?error.message:"Unable to restore the shared workspace.");setShareBusy(false)}
@@ -623,7 +645,7 @@ setTrialAdminMessage(`${oldName} renamed to ${nextName}. Linked database records
     let serverMessage="";
     try{
       const response=await fetch("/api/platform-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role:loginRole,password:loginPassword}),cache:"no-store"});
-      if(response.ok){const result=await response.json() as {ok?:boolean;tier?:AccessTier};granted=Boolean(result.ok)&&result.tier===tier}
+      if(response.ok){const result=await response.json() as {ok?:boolean;tier?:AccessTier;reviewCode?:string};granted=Boolean(result.ok)&&result.tier===tier;if(granted&&result.reviewCode)rememberReviewCode(result.reviewCode)}
       else if(response.status===503){
         // The demo credential is public and works without the server so a sales
         // demonstration never breaks. The administrator credential never does.
@@ -649,7 +671,7 @@ setTrialAdminMessage(`${oldName} renamed to ${nextName}. Linked database records
   };
   const signOut=()=>{clearPlatformSession();if(accessTier==="demo")clearDemoSandbox();setAuthenticated(false);setLoginPassword("");setAccessTier(null);setDemoArchiveNote("");goPlatformHome()};
   const archiveDemoWork=()=>{try{const file=downloadDemoArchive(loginRole);setDemoArchiveNote(`Saved ${file} — sandbox data from this browser only.`)}catch{setDemoArchiveNote("This browser blocked the archive download.")}};
-  if(!authenticated)return <main className="platform-login"><section className="login-story"><div className="login-brand"><b>W</b><span>WYX<small>Unified Platform</small></span></div><a className="back-website" href={companyWebsiteUrl}>← Back to WYX Website</a><div><p className="app-eyebrow">Secure clinical workspace</p><h1>Connected work.<br/>Controlled access.</h1><p>Sign in to access assigned trials and role-authorized EDC, PV, eTMF, IWRS, and CTMS workflows.</p></div><footer><span>United States environment</span><span>China environment</span><span>Offline continuity</span><span>Role-based access</span></footer></section><section className="login-panel"><form onSubmit={signIn}><p className="app-eyebrow">User access</p><h2>Sign in to WYX</h2><p>Choose your role. CRC and CRA demonstration accounts use the shared demo credential; WYX staff sign in with the administrator credential.</p><label>Account<select value={loginRole} onChange={event=>setLoginRole(event.target.value)}>{loginAccounts.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><label>Password<input type="password" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} autoComplete="current-password" required placeholder="Enter password"/></label><button type="submit" disabled={signingIn}>{signingIn?"Verifying…":"Secure sign in"}</button><span className="login-error" role="alert">{loginError}</span>{(shareCode||shareMeta?.published)&&<div className="review-login-banner"><b>Shared review workspace</b><span>{reviewReady?"This browser now holds the published workspace. ":"A published workspace is available. "}Sign in with the company staff credential to review the same eTMF documents, activity log and module data.</span></div>}<aside><b>Demonstration access — CRC / CRA:</b> demo123<br/><b>Company access — Administrator:</b> credential issued to WYX staff<br/>Demonstration sessions run in a browser-local sandbox. CTMS is view-only and nothing you change reaches the company workspace. A previously authorized device can reopen its cached workspace during a temporary outage.</aside></form></section></main>;
+  if(!authenticated)return <main className="platform-login"><section className="login-story"><div className="login-brand"><b>W</b><span>WYX<small>Unified Platform</small></span></div><a className="back-website" href={companyWebsiteUrl}>← Back to WYX Website</a><div><p className="app-eyebrow">Secure clinical workspace</p><h1>Connected work.<br/>Controlled access.</h1><p>Sign in to access assigned trials and role-authorized EDC, PV, eTMF, IWRS, and CTMS workflows.</p></div><footer><span>United States environment</span><span>China environment</span><span>Offline continuity</span><span>Role-based access</span></footer></section><section className="login-panel"><form onSubmit={signIn}><p className="app-eyebrow">User access</p><h2>Sign in to WYX</h2><p>Choose your role. CRC and CRA demonstration accounts use the shared demo credential; WYX staff sign in with the administrator credential.</p><label>Account<select value={loginRole} onChange={event=>setLoginRole(event.target.value)}>{loginAccounts.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><label>Password<input type="password" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} autoComplete="current-password" required placeholder="Enter password"/></label><button type="submit" disabled={signingIn}>{signingIn?"Verifying…":"Secure sign in"}</button><span className="login-error" role="alert">{loginError}</span>{(shareCode||shareMeta?.published)&&<div className="review-login-banner"><b>Shared review workspace</b><span>{reviewReady?"This browser now holds the published workspace. ":"A published workspace is available. "}Sign in with the staff credential or the CRC/CRA demonstration credential — both show the same eTMF folders, documents, activity log and module data.</span>{shareMessage&&<small>{shareMessage}</small>}{shareCode&&!reviewReady&&!shareBusy&&<button type="button" className="review-load-button" onClick={()=>void restoreWorkspace(shareCode)}>Load published workspace</button>}</div>}<aside><b>Demonstration access — CRC / CRA:</b> demo123<br/><b>Company access — Administrator:</b> credential issued to WYX staff<br/>Demonstration sessions run in a browser-local sandbox. CTMS is view-only and nothing you change reaches the company workspace. A previously authorized device can reopen its cached workspace during a temporary outage.</aside></form></section></main>;
   return <main className={`app-shell ${active==="etmf"||active==="edc"||Boolean(databaseNavigation[active])?"etmf-shell":""} ${trial==="WYX"?"trial-wyx":""}`}>
     <input ref={protocolInputRef} className="hidden-file-input" type="file" accept="application/pdf" onChange={handleProtocolInput} />
     {pvContext&&contextPvCase&&<div className="pv-context-comment" style={{left:Math.min(pvContext.x,window.innerWidth-350),top:Math.min(pvContext.y,window.innerHeight-230)}} onClick={event=>event.stopPropagation()}><b>Comment or query · {contextPvCase.term}</b><small>{contextPvCase.subject} · AE #{contextPvCase.recordId} · {loginRole.toUpperCase()}</small><textarea autoFocus value={pvReviewDraft} onChange={event=>setPvReviewDraft(event.target.value)} placeholder="Enter review comment or query"/><div><button onClick={()=>setPvContext(null)}>Cancel</button><button className="submit-review" onClick={()=>addPvReviewComment(contextPvCase)}>Save Comment</button></div></div>}
@@ -700,13 +722,14 @@ setTrialAdminMessage(`${oldName} renamed to ${nextName}. Linked database records
               </div>}
         </article>}
         {active==="activity"&&<article className="activity-card share-card">
-          <div className="card-head"><div><p className="app-eyebrow">Cross-device review</p><h2>Publish this workspace</h2><p>Save this browser's eTMF files, folders and every module's data to the WYX server, then share a private link. Anyone with the link can restore the identical workspace on their own computer.</p></div><span>{shareMeta?.published?"Published":"Not published"}</span></div>
-          {shareMeta?.published&&<div className="share-meta"><span>Published by <b>{shareMeta.publishedBy}</b> · {new Date(shareMeta.publishedAt||"").toLocaleString()}</span><span>{shareMeta.counts?.files||0} eTMF files · {shareMeta.counts?.blobs||0} uploaded documents · {shareMeta.counts?.activity||0} activity events · {formatSharedBytes(shareMeta.counts?.bytes||0)}</span></div>}
-          {loginRole==="admin"&&<div className="share-publish"><label>Administrator password<input type="password" value={sharePassword} onChange={event=>setSharePassword(event.target.value)} placeholder="Required to publish" autoComplete="off"/></label><button type="button" className="new-action" onClick={()=>void publishWorkspace()} disabled={shareBusy||!sharePassword}>{shareBusy?"Publishing…":"Publish current workspace"}</button></div>}
+          <div className="card-head"><div><p className="app-eyebrow">Cross-device review</p><h2>Publish this workspace</h2><p>Publish this browser's eTMF folders, documents and every module's data to the WYX server. Any device that signs in — staff or CRC/CRA — loads the same workspace automatically. Documents are fetched only when opened, so large libraries stay usable over a slow connection.</p></div><span>{shareMeta?.published?"Published":"Not published"}</span></div>
+          {shareMeta?.published&&<div className="share-meta"><span>Published by <b>{shareMeta.publishedBy}</b> · {new Date(shareMeta.publishedAt||"").toLocaleString()}</span><span>{shareMeta.counts?.files||0} eTMF files · {shareMeta.counts?.blobs||0} documents readable by reviewers{shareMeta.counts?.pending?` · ${shareMeta.counts.pending} metadata-only`:""} · {shareMeta.counts?.activity||0} activity events</span></div>}
+          {loginRole==="admin"&&<div className="share-publish"><label>Administrator password<input type="password" value={sharePassword} onChange={event=>setSharePassword(event.target.value)} placeholder="Required to publish" autoComplete="off"/></label><label className="share-sync-all"><input type="checkbox" checked={shareSyncAll} onChange={event=>setShareSyncAll(event.target.checked)}/> Include every document (slow for very large libraries)</label><button type="button" className="new-action" onClick={()=>void publishWorkspace()} disabled={shareBusy||!sharePassword}>{shareBusy?"Publishing…":"Publish current workspace"}</button></div>}
+          {shareProgress&&<p className="share-progress">{shareProgress.label} · {shareProgress.done}/{shareProgress.total}</p>}
           {shareCode&&<div className="share-link"><label>Private review link<input readOnly value={reviewUrl(shareCode)} onFocus={event=>event.currentTarget.select()}/></label><button type="button" onClick={()=>void copyReviewLink()}>Copy link</button><button type="button" onClick={()=>void reloadSharedWorkspace()} disabled={shareBusy}>Reload published workspace</button></div>}
-          {!shareCode&&shareMeta?.published&&<p className="share-hint">A published workspace exists. Open the private review link, or publish again from the administrator browser to receive it.</p>}
+          {!shareCode&&shareMeta?.published&&<p className="share-hint">A published workspace exists. Sign in again, or open the private review link, to load it on this device.</p>}
           {shareMessage&&<p className="share-message">{shareMessage}</p>}
-          <p className="share-note">Demonstration only: one replaceable server-side snapshot, not a regulated record. Opening or reloading the review link restores the publisher's version and replaces local changes in the reviewing browser.</p>
+          <p className="share-note">Demonstration only: one replaceable server-side snapshot, not a regulated record. Every signed-in device loads the published workspace automatically; document contents are fetched only when opened. Publishing again replaces the snapshot for all reviewers. Large libraries upload incrementally — click Publish again to continue.</p>
         </article>}
         {active==="iwrs"&&<article className="activity-card integrity-panel"><div className="card-head"><h2>Site supply integrity</h2><span>Append-only transactions</span></div><div className="integrity-actions">{[["ip","IP Accountability"],["lab","Laboratory Kits Log"],["reconciliation","Inventory Reconciliation"]].map(([id,label])=><button key={id} onClick={()=>{recordActivity({database:"IWRS",action:`Recorded ${label}`});setRecords(r=>({...r,[id]:(r[id]||0)+1}))}}><b>+ {label}</b><small>{records[id]||0} demo records</small></button>)}</div><p>Receipt, dispensing or assignment, use, return, quarantine, damage, loss and disposition remain separate attributable records.</p></article>}
         {active==="overview"&&loginRole==="admin"&&<article className="activity-card website-editor" id="websiteEditor">

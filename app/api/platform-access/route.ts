@@ -21,6 +21,22 @@ type AccessConfig = { demo?: TierConfig; staff?: TierConfig };
 const configPath = () =>
   process.env.WYX_PLATFORM_ACCESS_PATH || path.join(process.cwd(), "platform-access.json");
 
+/**
+ * Hand the published workspace's review code to any successfully signed-in
+ * device. Without this, a colleague who opens the plain /platform URL has no
+ * way to discover the shared workspace and silently sees their own empty seed.
+ * The code is a review capability, not an authentication credential.
+ */
+async function publishedReviewCode(): Promise<string> {
+  try {
+    const statePath = process.env.WYX_SHARED_STATE_PATH || path.join(process.cwd(), "shared-state.json");
+    const parsed = JSON.parse(await readFile(statePath, "utf8")) as { reviewCode?: unknown };
+    return typeof parsed.reviewCode === "string" ? parsed.reviewCode : "";
+  } catch {
+    return "";
+  }
+}
+
 // Deliberately loose: the whole office reaches the server through one tunnel hop,
 // so a tight per-IP budget would let one mistyped password lock out everyone.
 // At 30 attempts per five minutes a 7-character password remains impractical to
@@ -121,8 +137,9 @@ export async function POST(request: Request) {
   }
 
   attempts.delete(key);
+  const reviewCode = await publishedReviewCode();
   return Response.json(
-    { ok: true, tier, role },
+    { ok: true, tier, role, reviewCode },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

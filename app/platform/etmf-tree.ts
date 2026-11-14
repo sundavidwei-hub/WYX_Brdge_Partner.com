@@ -326,6 +326,18 @@ async function putBlob(scope: EtmfScope, key: string, blob: Blob): Promise<boole
   }
 }
 
+/**
+ * Optional remote payload resolver. A reviewer's browser holds only the
+ * published workspace metadata; document bytes are pulled from the shared
+ * workspace service when a file is opened, downloaded or content-searched.
+ * Registered by the platform shell — the filesystem stays storage-agnostic.
+ */
+export type RemoteBlobResolver = (scope: EtmfScope, key: string) => Promise<Blob | null>;
+let remoteBlobResolver: RemoteBlobResolver | null = null;
+export function registerRemoteBlobResolver(resolver: RemoteBlobResolver | null): void {
+  remoteBlobResolver = resolver;
+}
+
 async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
   const db = await openDb(scope);
   if (db) {
@@ -341,7 +353,17 @@ async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
       // fall through to the session store
     }
   }
-  return sessionBlobs.get(key) || null;
+  const local = sessionBlobs.get(key);
+  if (local) return local;
+  if (remoteBlobResolver) {
+    try {
+      const remote = await remoteBlobResolver(scope, key);
+      if (remote) return remote;
+    } catch {
+      // A missing or unreachable document is simply not available in this view.
+    }
+  }
+  return null;
 }
 
 async function deleteBlob(scope: EtmfScope, key: string) {

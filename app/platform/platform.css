@@ -318,3 +318,9 @@
 .review-login-banner{display:grid;gap:4px;margin:14px 0 0;padding:12px 14px;border:1px solid #9fe1cb;border-left:3px solid #0f6e56;border-radius:6px;background:#e1f5ee}
 .review-login-banner b{font-size:11px;color:#085041}
 .review-login-banner span{font-size:10px;line-height:1.5;color:#0f6e56}
+.review-login-banner small{font-size:9px;color:#0f6e56;opacity:.85}
+.review-load-button{margin-top:6px;justify-self:start;padding:6px 12px;border:1px solid #0f6e56;border-radius:5px;background:#fff;color:#085041;font-size:10px;font-weight:700;cursor:pointer}
+.review-load-button:hover{background:#0f6e56;color:#fff}
+.share-sync-all{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--appmuted);cursor:pointer}
+.share-sync-all input{width:auto;margin:0;accent-color:#147184}
+.share-progress{margin:0;padding:8px 12px;border-radius:5px;background:#eaf4f6;font-size:10px;color:#0d4d5b;font-weight:600}
