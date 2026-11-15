@@ -15,7 +15,7 @@ import { extractPdfText } from "./pdf-extract";
 import { buildRegistration, buildTrialFromProtocol, formatFileSize, generalTemplateSummary, loadProtocolRegistry, parseProtocol, saveProtocolRegistry, type ProtocolMetadata, type ProtocolRegistration } from "./protocol-trial";
 import { DEMO_PASSWORD, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, readPlatformSession, roleTier, writePlatformSession, type AccessTier } from "./platform-access";
 import { recordActivity, getActivities, clearActivities, type ActivityEntry } from "./activity-log";
-import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureSharedBlob, fetchSharedMetadata, fetchSharedWorkspace, hasRestoredWorkspace, isPublisherBrowser, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedReviewAppliedAt, type PublishProgress, type SharedMetadata } from "./shared-state";
+import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureSharedBlob, fetchSharedMetadata, fetchSharedWorkspace, hasRestoredWorkspace, isPublisherBrowser, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedBlobUrl, sharedReviewAppliedAt, type PublishProgress, type SharedMetadata } from "./shared-state";
 
 /**
  * Restore the signed-in session before React mounts. A demo session installs the
@@ -259,7 +259,11 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   const openEtmfEntry = async (entry: EtmfEntry) => {
     const url = await etmfFs.resolveUrl(entry);
     if (!url) {
-      etmfFs.flash("This document's content is not published to the shared workspace yet. Its name and metadata are visible; ask the administrator to publish the remaining documents.");
+      etmfFs.flash(
+        entry.unavailable
+          ? `"${displayName(entry)}" is listed as metadata only — its original file is no longer on the publishing host. Re-upload it from the source device to make it readable here.`
+          : `The content of "${displayName(entry)}" is not published to the shared workspace yet. Ask the administrator to publish the remaining documents.`,
+      );
       return;
     }
     setSelectedSop({
@@ -287,13 +291,13 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   const [shareBusy,setShareBusy]=useState(false);
   const [shareMessage,setShareMessage]=useState("");
   const [shareProgress,setShareProgress]=useState<PublishProgress|null>(null);
-  const [shareSyncAll,setShareSyncAll]=useState(false);
+  const [shareSyncAll,setShareSyncAll]=useState(true);
   const [reviewReady,setReviewReady]=useState(false);
   const reviewEffectRef=useRef(false);
 
   // A reviewer's browser holds the published metadata only. When a document is
   // opened, the eTMF filesystem asks this resolver for the missing bytes.
-  useEffect(()=>{registerRemoteBlobResolver(ensureSharedBlob);return()=>registerRemoteBlobResolver(null)},[]);
+  useEffect(()=>{registerRemoteBlobResolver(ensureSharedBlob,sharedBlobUrl);return()=>registerRemoteBlobResolver(null)},[]);
 
   const restoreWorkspace=async(code:string)=>{
     const workspace=await fetchSharedWorkspace(code);
@@ -724,7 +728,7 @@ setTrialAdminMessage(`${oldName} renamed to ${nextName}. Linked database records
         {active==="activity"&&<article className="activity-card share-card">
           <div className="card-head"><div><p className="app-eyebrow">Cross-device review</p><h2>Publish this workspace</h2><p>Publish this browser's eTMF folders, documents and every module's data to the WYX server. Any device that signs in — staff or CRC/CRA — loads the same workspace automatically. Documents are fetched only when opened, so large libraries stay usable over a slow connection.</p></div><span>{shareMeta?.published?"Published":"Not published"}</span></div>
           {shareMeta?.published&&<div className="share-meta"><span>Published by <b>{shareMeta.publishedBy}</b> · {new Date(shareMeta.publishedAt||"").toLocaleString()}</span><span>{shareMeta.counts?.files||0} eTMF files · {shareMeta.counts?.blobs||0} documents readable by reviewers{shareMeta.counts?.pending?` · ${shareMeta.counts.pending} metadata-only`:""} · {shareMeta.counts?.activity||0} activity events</span></div>}
-          {loginRole==="admin"&&<div className="share-publish"><label>Administrator password<input type="password" value={sharePassword} onChange={event=>setSharePassword(event.target.value)} placeholder="Required to publish" autoComplete="off"/></label><label className="share-sync-all"><input type="checkbox" checked={shareSyncAll} onChange={event=>setShareSyncAll(event.target.checked)}/> Include every document (slow for very large libraries)</label><button type="button" className="new-action" onClick={()=>void publishWorkspace()} disabled={shareBusy||!sharePassword}>{shareBusy?"Publishing…":"Publish current workspace"}</button></div>}
+          {loginRole==="admin"&&<div className="share-publish"><label>Administrator password<input type="password" value={sharePassword} onChange={event=>setSharePassword(event.target.value)} placeholder="Required to publish" autoComplete="off"/></label><label className="share-sync-all"><input type="checkbox" checked={shareSyncAll} onChange={event=>setShareSyncAll(event.target.checked)}/> Include every document (recommended — uncheck to cap this run at 256 MB)</label><button type="button" className="new-action" onClick={()=>void publishWorkspace()} disabled={shareBusy||!sharePassword}>{shareBusy?"Publishing…":"Publish current workspace"}</button></div>}
           {shareProgress&&<p className="share-progress">{shareProgress.label} · {shareProgress.done}/{shareProgress.total}</p>}
           {shareCode&&<div className="share-link"><label>Private review link<input readOnly value={reviewUrl(shareCode)} onFocus={event=>event.currentTarget.select()}/></label><button type="button" onClick={()=>void copyReviewLink()}>Copy link</button><button type="button" onClick={()=>void reloadSharedWorkspace()} disabled={shareBusy}>Reload published workspace</button></div>}
           {!shareCode&&shareMeta?.published&&<p className="share-hint">A published workspace exists. Sign in again, or open the private review link, to load it on this device.</p>}

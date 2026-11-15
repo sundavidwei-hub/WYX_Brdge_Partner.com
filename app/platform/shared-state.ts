@@ -307,6 +307,19 @@ export function isPublisherBrowser(): boolean {
 const missingKeys = new Set<string>();
 const inFlight = new Map<string, Promise<Blob | null>>();
 
+/**
+ * Direct, navigable URL for a published document. The eTMF reader and the
+ * "Open full screen" link use this so the browser streams the PDF instead of
+ * blocking on a full JavaScript fetch through the home tunnel.
+ */
+export function sharedBlobUrl(key: string): string | null {
+  const code = currentReviewCode();
+  if (!code) return null;
+  // The `.pdf` path is cacheable at the CDN edge; `/api/*` is not. The server
+  // validates the review code before serving the document.
+  return `/shared-doc.pdf?code=${encodeURIComponent(code)}&key=${encodeURIComponent(key)}`;
+}
+
 /** Blob resolver used by the eTMF filesystem when a payload is not local. */
 export async function ensureSharedBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
   const cacheKey = `${scope}:${key}`;
@@ -324,23 +337,32 @@ export async function ensureSharedBlob(scope: EtmfScope, key: string): Promise<B
         missingKeys.add(cacheKey);
         return null;
       }
-      const response = await fetch(
-        `/api/shared-state?code=${encodeURIComponent(code)}&blob=${encodeURIComponent(key)}`,
-        { cache: "force-cache" },
-      );
-      if (!response.ok) {
-        missingKeys.add(cacheKey);
-        return null;
+      // A tunnel hiccup (502/504) or a dropped connection is transient. Only a
+      // definitive 404 means "not published" — never cache a network failure
+      // for the rest of the session, or the document stays dead until reload.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch(
+            `/api/shared-state?code=${encodeURIComponent(code)}&blob=${encodeURIComponent(key)}`,
+            { cache: "force-cache" },
+          );
+          if (response.status === 404) {
+            missingKeys.add(cacheKey);
+            return null;
+          }
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const blob = await response.blob();
+          if (!blob.size) {
+            missingKeys.add(cacheKey);
+            return null;
+          }
+          await writeBlob(db, key, blob).catch(() => undefined);
+          return blob;
+        } catch {
+          if (attempt === 1) return null;
+          await new Promise((resolve) => setTimeout(resolve, 600));
+        }
       }
-      const blob = await response.blob();
-      if (!blob.size) {
-        missingKeys.add(cacheKey);
-        return null;
-      }
-      await writeBlob(db, key, blob).catch(() => undefined);
-      return blob;
-    } catch {
-      missingKeys.add(cacheKey);
       return null;
     } finally {
       db.close();

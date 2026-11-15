@@ -608,6 +608,7 @@ export function EtmfFolderPanel({ fs, canManage, onOpen, onNavigate }: ExplorerP
                 {item.source === "library" ? "Controlled library" : `Uploaded ${new Date(item.createdAt).toLocaleDateString()}`}
                 {item.size ? ` · ${formatSize(item.size)}` : ""}
                 {item.volatile ? " · session only" : ""}
+                {item.unavailable && <em className="etmf-unavailable"> · metadata only</em>}
               </small>
             </button>
           ))}

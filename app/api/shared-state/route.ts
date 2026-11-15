@@ -113,6 +113,66 @@ function countWorkspace(keys: Record<string, string>) {
   return { activity, files };
 }
 
+const TREE_KEY = "wyx-etmf-tree-v3";
+
+function libraryKey(id: string): string {
+  return `file-lib-${id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+}
+
+/**
+ * Make the published tree agree with the bytes actually on the server.
+ *
+ * A workspace is often published from a browser that holds only metadata. Left
+ * alone, reviewers see hundreds of files with nothing behind them. This pass:
+ *   - re-attaches controlled-library entries to their published blobs;
+ *   - clears the "unavailable" flag once a document has been uploaded;
+ *   - marks entries whose bytes are genuinely absent as metadata-only.
+ * It runs on both the manifest publish and every single-document upload, so a
+ * long resumable publish gradually turns the tree from metadata-only to usable.
+ */
+function reconcileTree(keys: Record<string, string>, published: SharedBlobDescriptor[]) {
+  let requested = 0;
+  let pending = 0;
+  const raw = keys[TREE_KEY];
+  if (!raw) return { requested, pending };
+  let tree: unknown;
+  try { tree = JSON.parse(raw); } catch { return { requested, pending }; }
+  if (!Array.isArray(tree)) return { requested, pending };
+
+  const byKey = new Map(published.map(item => [item.key, item]));
+  let changed = false;
+  for (const item of tree) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    if (entry.kind !== "file") continue;
+    let key = typeof entry.storageKey === "string" ? entry.storageKey : "";
+    if (!key && typeof entry.href === "string" && typeof entry.id === "string") {
+      const candidate = libraryKey(entry.id);
+      if (SAFE_BLOB_KEY.test(candidate) && byKey.has(candidate)) {
+        entry.storageKey = candidate;
+        key = candidate;
+        changed = true;
+      }
+    }
+    requested += 1;
+    if (!key) {
+      pending += 1;
+      if (!entry.unavailable) { entry.unavailable = true; changed = true; }
+      continue;
+    }
+    const descriptor = byKey.get(key);
+    if (descriptor) {
+      if (entry.unavailable) { delete entry.unavailable; changed = true; }
+      if (Number(entry.size) !== descriptor.size) { entry.size = descriptor.size; changed = true; }
+    } else {
+      pending += 1;
+      if (!entry.unavailable) { entry.unavailable = true; changed = true; }
+    }
+  }
+  if (changed) keys[TREE_KEY] = JSON.stringify(tree);
+  return { requested, pending };
+}
+
 async function writeManifest(manifest: Manifest): Promise<void> {
   await mkdir(path.dirname(statePath()), { recursive: true });
   await writeFile(statePath(), JSON.stringify(manifest), "utf8");
@@ -229,18 +289,37 @@ export async function GET(request: Request) {
     }
     try {
       const bytes = await readFile(path.join(blobDir(), `${descriptor.id}.bin`));
-      return new Response(new Uint8Array(bytes), {
-        headers: {
-          "Content-Type": descriptor.mime || "application/octet-stream",
-          "Content-Length": String(bytes.length),
-          "Cache-Control": "public, max-age=31536000, immutable",
-          // Cloudflare leaves query-string API URLs as DYNAMIC by default; the
-          // CDN-specific directive asks the edge to cache the immutable bytes
-          // so a second reviewer does not pull them through the home tunnel.
-          "CDN-Cache-Control": "public, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
+      const total = bytes.length;
+      const headers: Record<string, string> = {
+        "Content-Type": descriptor.mime || "application/octet-stream",
+        "Accept-Ranges": "bytes",
+        // PDFs must render in the reader / a new tab, not force a download.
+        "Content-Disposition": "inline",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        // Cloudflare leaves query-string API URLs as DYNAMIC by default; the
+        // CDN-specific directive asks the edge to cache the immutable bytes
+        // so a second reviewer does not pull them through the home tunnel.
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+      };
+      // Chrome's PDF viewer asks for byte ranges. Honouring them lets a large
+      // document start rendering before the whole file crosses the tunnel.
+      const range = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get("range") || "").trim());
+      if (range) {
+        let start = range[1] ? Number(range[1]) : 0;
+        let end = range[2] ? Number(range[2]) : total - 1;
+        if (!range[1] && range[2]) start = Math.max(0, total - Number(range[2]));
+        end = Math.min(end, total - 1);
+        if (!Number.isFinite(start) || start > end || start >= total) {
+          return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${total}` } });
+        }
+        const slice = bytes.subarray(start, end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${total}`, "Content-Length": String(slice.length) },
+        });
+      }
+      return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Length": String(total) } });
     } catch {
       return Response.json({ error: "Document bytes are missing." }, { status: 404, headers: NO_STORE });
     }
@@ -286,8 +365,10 @@ export async function POST(request: Request) {
     if (index >= 0) workspace.blobs[index] = descriptor;
     else workspace.blobs.push(descriptor);
     workspace.counts.blobs = workspace.blobs.length;
-    workspace.counts.pending = Math.max(0, workspace.counts.requested - workspace.blobs.length);
     workspace.counts.bytes = workspace.blobs.reduce((sum, item) => sum + item.size, 0);
+    const reconciled = reconcileTree(workspace.keys, workspace.blobs);
+    workspace.counts.requested = reconciled.requested;
+    workspace.counts.pending = reconciled.pending;
     try {
       await writeManifest(workspace);
     } catch {
@@ -358,8 +439,23 @@ export async function POST(request: Request) {
 
   // Keep the code stable so a link David already shared keeps working.
   const reviewCode = previous?.reviewCode || randomBytes(18).toString("base64url");
+
+  // Never lose published bytes just because the browser doing this publish
+  // holds only metadata. Union with the server's existing document index and
+  // keep only descriptors whose bytes are really on disk.
+  const byKey = new Map<string, SharedBlobDescriptor>();
+  for (const item of descriptors) {
+    if (item.id && item.size > 0) byKey.set(item.key, item);
+  }
+  for (const item of previous?.blobs || []) {
+    if (item.id && item.size > 0 && !byKey.has(item.key)) byKey.set(item.key, item);
+  }
+  const available: SharedBlobDescriptor[] = [];
+  for (const item of byKey.values()) {
+    if (await exists(path.join(blobDir(), `${item.id}.bin`))) available.push(item);
+  }
+  const reconciled = reconcileTree(keys, available);
   const { activity, files } = countWorkspace(keys);
-  const available = descriptors.filter(item => item.id && item.size > 0);
   const workspace: Manifest = {
     format: "wyx-shared-workspace/2",
     publishedAt: new Date().toISOString(),
@@ -374,8 +470,8 @@ export async function POST(request: Request) {
       activity,
       files,
       bytes: available.reduce((sum, item) => sum + item.size, 0),
-      requested: descriptors.length,
-      pending: descriptors.length - available.length,
+      requested: reconciled.requested,
+      pending: reconciled.pending,
     },
   };
   try {

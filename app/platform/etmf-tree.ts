@@ -31,6 +31,12 @@ export type EtmfEntry = {
   storageKey?: string;
   /** True when the payload only survives this browser session (no IndexedDB). */
   volatile?: boolean;
+  /**
+   * Set by the published workspace repair when the original bytes could not be
+   * recovered on the host. Metadata stays visible, but there is no document to
+   * open; the UI says so instead of presenting a dead link.
+   */
+  unavailable?: boolean;
   source: "library" | "upload";
   /** Controlled structure: cannot be deleted or moved. */
   system?: boolean;
@@ -333,12 +339,24 @@ async function putBlob(scope: EtmfScope, key: string, blob: Blob): Promise<boole
  * Registered by the platform shell — the filesystem stays storage-agnostic.
  */
 export type RemoteBlobResolver = (scope: EtmfScope, key: string) => Promise<Blob | null>;
+/**
+ * Builds a directly navigable URL for a published document. Reviewers use this
+ * for the inline reader and "Open full screen": the browser can stream the PDF
+ * progressively instead of waiting for a full JS fetch of a 40 MB file.
+ */
+export type RemoteBlobUrlBuilder = (key: string) => string | null;
 let remoteBlobResolver: RemoteBlobResolver | null = null;
-export function registerRemoteBlobResolver(resolver: RemoteBlobResolver | null): void {
+let remoteBlobUrl: RemoteBlobUrlBuilder | null = null;
+export function registerRemoteBlobResolver(
+  resolver: RemoteBlobResolver | null,
+  urlBuilder: RemoteBlobUrlBuilder | null = null,
+): void {
   remoteBlobResolver = resolver;
+  remoteBlobUrl = urlBuilder;
 }
 
-async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
+/** Bytes held by this browser only — no network fetch. */
+async function getLocalBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
   const db = await openDb(scope);
   if (db) {
     try {
@@ -353,7 +371,11 @@ async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
       // fall through to the session store
     }
   }
-  const local = sessionBlobs.get(key);
+  return sessionBlobs.get(key) ?? null;
+}
+
+async function getBlob(scope: EtmfScope, key: string): Promise<Blob | null> {
+  const local = await getLocalBlob(scope, key);
   if (local) return local;
   if (remoteBlobResolver) {
     try {
@@ -433,6 +455,12 @@ export type EtmfFs = {
  * object URL, so callers own the bytes and there is no URL to revoke.
  */
 export async function readEntryBlob(entry: EtmfEntry, scope: EtmfScope): Promise<Blob | null> {
+  // A published storageKey is the authoritative copy: it is immutable, carries
+  // the correct MIME type and works on a reviewer's device. Static hrefs are
+  // only a fallback for older workspace snapshots.
+  const key = entry.storageKey || entry.id;
+  const stored = await getBlob(scope, key);
+  if (stored) return stored;
   if (entry.href) {
     try {
       const response = await fetch(entry.href);
@@ -440,10 +468,8 @@ export async function readEntryBlob(entry: EtmfEntry, scope: EtmfScope): Promise
     } catch {
       // fall through to null
     }
-    return null;
   }
-  const key = entry.storageKey || entry.id;
-  return getBlob(scope, key);
+  return null;
 }
 
 export function useEtmfFileSystem(options: {
@@ -964,42 +990,67 @@ export function useEtmfFileSystem(options: {
     }
   }, [moveTo, copyTo, uploadFiles]);
 
-  const resolveUrl = useCallback(async (entry: EtmfEntry) => {
-    if (entry.href) {
-      const cacheKey = `${scope}:href:${entry.href}`;
-      const cached = urlCache.get(cacheKey);
-      if (cached) return cached;
-      try {
-        const response = await fetch(entry.href);
-        if (!response.ok) return entry.href;
-        const blob = await response.blob();
-        // The static host serves PDFs as `application/octet-stream`, which makes the
-        // browser download them instead of rendering inline. Re-type to the entry's
-        // declared MIME (library PDFs are always application/pdf) so the eTMF reader
-        // shows a review-only inline view rather than triggering a download.
-        const type =
-          entry.mime && entry.mime !== "application/octet-stream"
-            ? entry.mime
-            : blob.type && blob.type !== "application/octet-stream"
-              ? blob.type
-              : entry.name.toLowerCase().endsWith(".pdf")
-                ? "application/pdf"
-                : "application/octet-stream";
-        const typed = type !== blob.type ? blob.slice(0, blob.size, type) : blob;
-        const url = URL.createObjectURL(typed);
-        urlCache.set(cacheKey, url);
-        return url;
-      } catch {
-        return entry.href;
-      }
-    }
+/**
+ * The static host serves some PDFs as `application/octet-stream`, which makes
+ * the browser download them instead of rendering inline. Re-type to the entry's
+ * declared MIME so the eTMF reader shows a review-only inline view.
+ */
+function typedBlob(blob: Blob, entry: EtmfEntry): Blob {
+  const type =
+    entry.mime && entry.mime !== "application/octet-stream"
+      ? entry.mime
+      : blob.type && blob.type !== "application/octet-stream"
+        ? blob.type
+        : entry.name.toLowerCase().endsWith(".pdf")
+          ? "application/pdf"
+          : "application/octet-stream";
+  return type !== blob.type ? blob.slice(0, blob.size, type) : blob;
+}
+
+const resolveUrl = useCallback(async (entry: EtmfEntry) => {
     const key = entry.storageKey || entry.id;
     const cacheKey = `${scope}:${key}`;
     const cached = urlCache.get(cacheKey);
     if (cached) return cached;
-    const blob = await getBlob(scope, key);
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
+
+    // 1. Bytes already in this browser (the publisher, or a previously opened
+    //    review document). Fastest and fully offline.
+    const local = await getLocalBlob(scope, key);
+    if (local) {
+      const url = URL.createObjectURL(typedBlob(local, entry));
+      urlCache.set(cacheKey, url);
+      return url;
+    }
+
+    // 2. A published document. Point the reader straight at the shared
+    //    workspace so the browser streams it instead of blocking on a full
+    //    JavaScript fetch of a 40 MB payload through the home tunnel.
+    if (entry.unavailable && !entry.href) return null;
+    if (!entry.unavailable && remoteBlobUrl) {
+      const remoteUrl = remoteBlobUrl(key);
+      if (remoteUrl) return remoteUrl;
+    }
+
+    // 3. Legacy controlled-library entries that have no published blob yet.
+    if (entry.href) {
+      const hrefKey = `${scope}:href:${entry.href}`;
+      const hrefCached = urlCache.get(hrefKey);
+      if (hrefCached) return hrefCached;
+      try {
+        const response = await fetch(entry.href);
+        if (!response.ok) return null;
+        const url = URL.createObjectURL(typedBlob(await response.blob(), entry));
+        urlCache.set(hrefKey, url);
+        return url;
+      } catch {
+        return null;
+      }
+    }
+
+    // 4. Last resort: pull the whole payload through the resolver.
+    const remote = await getBlob(scope, key);
+    if (!remote) return null;
+    const url = URL.createObjectURL(typedBlob(remote, entry));
     urlCache.set(cacheKey, url);
     return url;
   }, [scope]);
