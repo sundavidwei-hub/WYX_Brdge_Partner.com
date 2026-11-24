@@ -42,7 +42,7 @@
       <article class="product"><b>CTMS</b><h3>Trial Management</h3><p>One view of sites, milestones, and risk.</p><ul><li>Study and site oversight</li><li>Monitoring and CAPA</li><li>Milestones and vendors</li></ul></article>
     </div></section>
     <p class="note">WYX software is a functional product foundation. Regulated production use requires configuration, validation, security controls, SOPs, training, infrastructure qualification, and study-specific UAT.</p>
-    <section class="closing" id="contact"><div><p class="eyebrow">Build the bridge</p><h2 data-wyx="closingTitle">Your science deserves a clear path forward.</h2></div><div class="contact"><p>Tell us where your asset is today. We will help frame the clinical, operational, and technology path to its next value milestone.</p><form class="contact-form" id="contactForm"><input name="name" required placeholder="Your name"><input name="email" type="email" required placeholder="Work email"><select name="interest"><option>Unified WYX platform</option><option>Clinical development services</option><option>Investor due diligence</option></select><textarea name="message" required placeholder="How can WYX help?"></textarea><button class="button" type="submit" style="border:0;cursor:pointer">Send inquiry ↗</button><span class="form-status" id="formStatus"></span></form><p class="company-email" style="margin-top:18px;font-size:14px;color:var(--muted)">Company email: <a href="mailto:17317263334@163.com" style="color:var(--blue)">17317263334@163.com</a></p></div></section>
+    <section class="closing" id="contact"><div><p class="eyebrow">Build the bridge</p><h2 data-wyx="closingTitle">Your science deserves a clear path forward.</h2></div><div class="contact"><p>Tell us where your asset is today. We will help frame the clinical, operational, and technology path to its next value milestone.</p><form class="contact-form" id="contactForm"><input name="name" required placeholder="Your name"><input name="email" type="email" required placeholder="Work email"><select name="interest"><option>Unified WYX platform</option><option>Clinical development services</option><option>Investor due diligence</option></select><textarea name="message" required placeholder="How can WYX help?"></textarea><button class="button" type="submit" style="border:0;cursor:pointer">Send inquiry ↗</button><span class="form-status" id="formStatus"></span></form><p class="company-email" style="margin-top:18px;font-size:14px;color:var(--muted)">Company email: <a href="mailto:17317263334@163.com" data-wyx="contactEmail" style="color:var(--blue)">17317263334@163.com</a></p><p class="company-phone" style="margin-top:6px;font-size:14px;color:var(--muted)">US telephone: <a href="tel:+17134103224" data-wyx="contactPhoneUs" style="color:var(--blue)">713-410-3224</a></p><p class="company-phone" style="margin-top:6px;font-size:14px;color:var(--muted)">China telephone: <a href="tel:+8617089768512" data-wyx="contactPhoneCn" style="color:var(--blue)">17089768512</a></p></div></section>
   </main>
   <footer><span>WYX Bridge Partners · Clinical development, connected.</span><span>© 2026 WYX Bridge Partners</span></footer>
   <section class="app-overlay" id="platformApp" aria-hidden="true" aria-label="WYX unified platform demo">
@@ -256,7 +256,7 @@
 
 <script id="wyx-admin-overrides">
 (function(){
-  var KEYS=["heroTitle","heroLead","strategyTitle","svc1","svc2","svc3","svc4","engagementTitle","chinaTitle","databasesTitle","closingTitle","platformTitle"];
+  var KEYS=["heroTitle","heroLead","strategyTitle","svc1","svc2","svc3","svc4","engagementTitle","chinaTitle","databasesTitle","closingTitle","platformTitle","contactEmail","contactPhoneUs","contactPhoneCn"];
   var CFG=null;
   function nodeMap(){var m={};KEYS.forEach(function(k){var el=document.querySelector('[data-wyx="'+k+'"]');if(el)m[k]=el});return m}
   function collect(node,out){if(node.nodeType===3){out.push(node);return}if(node.nodeType===1){[].slice.call(node.childNodes).forEach(function(c){collect(c,out)})}}
@@ -275,10 +275,25 @@
       for(var j=0;j<slots.length;j++)slots[j].nodeValue=(j===0?lines[i]:"");
     }
   }
+  /* Contact links follow the administrator's edited value: mailto: and tel:
+     only, with the value validated before it is written into the href. */
+  function linkFor(k,value){
+    var v=String(value||"").trim();
+    if(!v)return null;
+    if(k==="contactEmail"){
+      var mail=v.replace(/^mailto:/i,"").trim();
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)?"mailto:"+mail:null;
+    }
+    if(k==="contactPhoneUs"||k==="contactPhoneCn"){
+      var number=v.replace(/[^0-9+]/g,"");
+      return /^[+0-9]{6,20}$/.test(number)?"tel:"+number:null;
+    }
+    return null;
+  }
   function render(){
     if(!CFG)return;
     var texts=CFG.texts||{},fonts=CFG.fonts||{},map=nodeMap();
-    KEYS.forEach(function(k){var v=texts[k];if(typeof v==="string"&&v.length&&map[k])writeLines(map[k],v)});
+    KEYS.forEach(function(k){var v=texts[k];if(typeof v==="string"&&v.length&&map[k]){writeLines(map[k],v);if(map[k].tagName==="A"){var href=linkFor(k,v);if(href)map[k].setAttribute("href",href)}}});
     var style=document.getElementById("wyx-admin-style")||document.createElement("style");
     style.id="wyx-admin-style";
     var css="";
