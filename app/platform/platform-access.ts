@@ -19,6 +19,18 @@ export const DEMO_PASSWORD = "demo123";
 export const DEMO_ROLES = ["crc", "cra"] as const;
 export const STAFF_ROLES = ["admin", "medical", "dm", "pv"] as const;
 
+/**
+ * CRC / CRA demonstration accounts see exactly these four databases.
+ * CTMS, eTMF and the Activity Log are company-staff surfaces: they are not
+ * reachable from a demo session, not just rendered read-only.
+ */
+export const DEMO_MODULE_IDS = ["edc", "pv", "iwrs", "training"] as const;
+
+export function canAccessModule(tier: AccessTier | null, moduleId: string): boolean {
+  if (tier === "demo") return (DEMO_MODULE_IDS as readonly string[]).includes(moduleId);
+  return true;
+}
+
 export const DEMO_SANDBOX_PREFIX = "wyxdemo::";
 const SESSION_KEY = "wyx-platform-session-v1";
 const SANDBOX_FLAG = "__wyxDemoSandboxInstalled";
