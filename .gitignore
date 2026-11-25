@@ -57,3 +57,6 @@ site-content.json
 
 # platform sign-in credentials (never commit)
 /platform-access.json
+
+# public inquiry SMTP credentials (never commit)
+/contact-smtp.json

@@ -31,8 +31,6 @@ export const websiteContentRegistry: WebsiteContentEntry[] = [
   { key:"closingTitle", label:"Closing call-to-action", group:"Closing", tag:"h2", original:["Your science deserves a clear path forward."] },
 
   { key:"contactEmail", label:"Company email", group:"Contact", tag:"a[mailto]", original:["17317263334@163.com"] },
-  { key:"contactPhoneUs", label:"US telephone", group:"Contact", tag:"a[tel]", original:["713-410-3224"] },
-  { key:"contactPhoneCn", label:"China telephone", group:"Contact", tag:"a[tel]", original:["17089768512"] },
 ];
 
 export const websiteContentKeys = websiteContentRegistry.map(entry => entry.key);
