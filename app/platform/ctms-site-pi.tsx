@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { edcSitesByTrial } from "./edc-navigation";
 import { recordActivity } from "./activity-log";
+import { canManageCtmsPiSite } from "./platform-access";
 
 export type CtmsSection = "activation" | "pi" | "site";
 
@@ -285,7 +286,7 @@ function trialsLabel(trials: string[]) {
 
 export default function CtmsSitePiManager({ trial, mode, loginRole, onOpen, onClose, onActivated }: Props) {
   const { store, ready, update } = useCtmsSitePiStore();
-  const canEdit = loginRole === "admin";
+  const canEdit = canManageCtmsPiSite(loginRole);
   const [message, setMessage] = useState("");
   const [piChoice, setPiChoice] = useState("");
   const [siteChoice, setSiteChoice] = useState("");

@@ -5,7 +5,7 @@
     "password": "demo123"
   },
   "staff": {
-    "roles": ["admin", "medical", "dm", "pv"],
+    "roles": ["admin", "pm", "medical", "dm", "pv"],
     "password": "CHANGE-ME"
   }
 }

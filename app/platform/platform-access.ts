@@ -4,9 +4,11 @@
  * Two credentials exist, and neither is a substitute for the other:
  *   demo  — CRC / CRA accounts. Public by design; can explore the workspace and
  *           archive their own work, but every write lands in a browser-local
- *           sandbox and CTMS stays read-only.
- *   staff — company staff under the administrator account. Verified server-side
- *           against `platform-access.json`; the password never reaches the bundle.
+ *           sandbox. CRC keeps the four core demo databases; CRA additionally
+ *           opens CTMS for PI/site database and SIV activation work.
+ *   staff — company staff under the shared staff credential (admin, PM,
+ *           medical, DM, PV). Verified server-side against
+ *           `platform-access.json`; the password never reaches the bundle.
  *
  * The demo sandbox works by transparently re-pointing `window.localStorage` at a
  * prefixed namespace, so every existing module continues to read and write
@@ -17,17 +19,29 @@ export type AccessTier = "demo" | "staff";
 
 export const DEMO_PASSWORD = "demo123";
 export const DEMO_ROLES = ["crc", "cra"] as const;
-export const STAFF_ROLES = ["admin", "medical", "dm", "pv"] as const;
+export const STAFF_ROLES = ["admin", "pm", "medical", "dm", "pv"] as const;
 
 /**
- * CRC / CRA demonstration accounts see exactly these four databases.
- * CTMS, eTMF and the Activity Log are company-staff surfaces: they are not
- * reachable from a demo session, not just rendered read-only.
+ * CRC / CRA demonstration accounts start with these four databases. CRA also
+ * receives CTMS because PI/site database management and SIV activation are CRA
+ * responsibilities; CTMS lifecycle controls remain staff/admin-only in the UI.
+ * eTMF and the Activity Log remain company-staff surfaces.
  */
 export const DEMO_MODULE_IDS = ["edc", "pv", "iwrs", "training"] as const;
+export const DEMO_CRA_MODULE_IDS = ["ctms"] as const;
 
-export function canAccessModule(tier: AccessTier | null, moduleId: string): boolean {
-  if (tier === "demo") return (DEMO_MODULE_IDS as readonly string[]).includes(moduleId);
+/** Roles allowed to add, edit, activate and link PI/site records. */
+export const CTMS_PI_SITE_MANAGER_ROLES = ["admin", "pm", "cra"] as const;
+
+export function canManageCtmsPiSite(role: string): boolean {
+  return (CTMS_PI_SITE_MANAGER_ROLES as readonly string[]).includes(role);
+}
+
+export function canAccessModule(tier: AccessTier | null, moduleId: string, role?: string): boolean {
+  if (tier === "demo") {
+    if ((DEMO_MODULE_IDS as readonly string[]).includes(moduleId)) return true;
+    return role === "cra" && (DEMO_CRA_MODULE_IDS as readonly string[]).includes(moduleId);
+  }
   return true;
 }
 
