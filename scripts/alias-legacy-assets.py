@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-# Known stale snapshot from 2026-11-15 (www.wuyougucare.cn/platform).
+# Known stale snapshot from the 2026-11-15 platform deployment.
 KNOWN_LEGACY = [
     "index-BDBfVWxR.js",
     "index-BCleT8LV.css",
