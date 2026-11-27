@@ -13,7 +13,11 @@ set -euo pipefail
 BUILD=${1:?usage: deploy-mac-air.sh <staged-build-dir> [source-repo-dir]}
 SRC=${2:-/Users/davidsun/CodeBuddy/20260919204047/wyx-company-website}
 DEPLOY=/Users/Shared/WYX-Web-Demo
-PUBLIC_HOST=https://www.wuyougucare.cn
+# During DNS cutover the new domain may not resolve yet. The fallback keeps
+# deploys verifiable; remove it after wuyougucare.cn is retired.
+PUBLIC_HOST=${WYX_PUBLIC_HOST:-https://www.wyxbionexus.com}
+FALLBACK_PUBLIC_HOST=${WYX_FALLBACK_PUBLIC_HOST:-https://www.wuyougucare.cn}
+export PUBLIC_HOST FALLBACK_PUBLIC_HOST
 
 BUILD=${BUILD%/}
 SRC=${SRC%/}
@@ -112,14 +116,23 @@ PY
 # 5. Verify the public path too; retries cover transient edge PoP misses.
 echo "==> Verifying public platform and versioned assets"
 python3 - <<'PY'
-import re, subprocess, sys, time
-host = 'https://www.wuyougucare.cn'
+import os, re, subprocess, sys, time
+hosts = [os.environ.get('PUBLIC_HOST','').rstrip('/'),
+         os.environ.get('FALLBACK_PUBLIC_HOST','').rstrip('/')]
+hosts = [h for h in dict.fromkeys(hosts) if h]
 def curl(args):
     return subprocess.run(['curl','-s','--noproxy','*','-m','45',*args],
                           capture_output=True, text=True)
-r = curl([host+'/platform','-o','/tmp/wyx-deploy-public.html','-w','%{http_code}'])
-if r.stdout.strip() != '200':
-    print('    FAIL /platform', r.stdout.strip(), file=sys.stderr); sys.exit(1)
+host = None
+for candidate in hosts:
+    r = curl([candidate+'/platform','-o','/tmp/wyx-deploy-public.html','-w','%{http_code}'])
+    print(f'    public host {candidate}: {r.stdout.strip() or "no response"}')
+    if r.stdout.strip() == '200':
+        host = candidate
+        break
+if not host:
+    print('    FAIL: no public host served /platform with 200', file=sys.stderr); sys.exit(1)
+print('    using public host:', host)
 
 # A second cloudflared connector on the same tunnel serves whatever build that
 # machine happens to hold. Cloudflare load-balances between connectors, so /platform

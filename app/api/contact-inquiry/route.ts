@@ -195,9 +195,15 @@ function parseInquiry(body: Record<string, unknown>): Inquiry | null {
   return { name, email, interest, message };
 }
 
-function inquiryBody(inquiry: Inquiry): string {
+function sourceFromRequest(request: Request): string {
+  const raw = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
+  const host = raw.split(",")[0].trim().toLowerCase();
+  return /^[a-z0-9.-]{1,253}$/.test(host) ? host : "www.wyxbionexus.com";
+}
+
+function inquiryBody(inquiry: Inquiry, source: string): string {
   return [
-    "New inquiry submitted from www.wuyougucare.cn",
+    `New inquiry submitted from ${source}`,
     "",
     `Name: ${inquiry.name}`,
     `Work email: ${inquiry.email}`,
@@ -209,13 +215,13 @@ function inquiryBody(inquiry: Inquiry): string {
   ].join("\r\n");
 }
 
-function mailtoFallback(inquiry: Inquiry): string {
+function mailtoFallback(inquiry: Inquiry, source: string): string {
   const subject = encodeURIComponent(`WYX website inquiry — ${inquiry.interest}`);
-  const body = encodeURIComponent(inquiryBody(inquiry).replace(/\r\n/g, "\n"));
+  const body = encodeURIComponent(inquiryBody(inquiry, source).replace(/\r\n/g, "\n"));
   return `mailto:${RECIPIENT}?subject=${subject}&body=${body}`;
 }
 
-async function sendInquiry(config: SmtpConfig, inquiry: Inquiry): Promise<void> {
+async function sendInquiry(config: SmtpConfig, inquiry: Inquiry, source: string): Promise<void> {
   const socket = tls.connect({
     host: config.host,
     port: config.port,
@@ -252,7 +258,7 @@ async function sendInquiry(config: SmtpConfig, inquiry: Inquiry): Promise<void> 
     await session.command(`RCPT TO:<${config.to}>`, [250, 251]);
     await session.command("DATA", [354]);
 
-    const body = inquiryBody(inquiry);
+    const body = inquiryBody(inquiry, source);
 
     const message = [
       `From: ${config.from}`,
@@ -285,6 +291,7 @@ export async function POST(request: Request) {
   }
 
   const inquiry = parseInquiry(body);
+  const source = sourceFromRequest(request);
   if (!inquiry) {
     return json(
       { error: "Please complete every required field with a valid work email." },
@@ -297,14 +304,14 @@ export async function POST(request: Request) {
     return json(
       {
         error: `Server-side email delivery is not configured. Please send the prefilled message to ${RECIPIENT}.`,
-        mailto: mailtoFallback(inquiry),
+        mailto: mailtoFallback(inquiry, source),
       },
       503,
     );
   }
 
   try {
-    await sendInquiry(config, inquiry);
+    await sendInquiry(config, inquiry, source);
     return json({ ok: true });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Unknown SMTP error";
