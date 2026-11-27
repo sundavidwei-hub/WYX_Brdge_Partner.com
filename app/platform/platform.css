@@ -332,3 +332,15 @@
 .trial-nav-empty{margin:6px 8px;color:#66828a;font-size:9px;line-height:1.5}
 .app-side nav::-webkit-scrollbar{width:4px}
 .app-side nav::-webkit-scrollbar-thumb{background:#24424d;border-radius:4px}
+.trial-context-menu{position:fixed;z-index:3000;width:280px;display:grid;gap:8px;padding:14px;border:1px solid var(--appline);border-radius:8px;background:#fff;box-shadow:0 18px 45px #071d2b33;color:var(--appink);font-family:inherit}
+.trial-context-title{margin:0;color:#147184;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.trial-context-target{margin:-4px 0 2px;font:400 19px Georgia,serif;color:var(--appink);word-break:break-word}
+.trial-context-menu label{display:grid;gap:5px;color:var(--appmuted);font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.trial-context-menu input{width:100%;height:36px;padding:0 10px;border:1px solid var(--appline);border-radius:5px;background:#fff;color:var(--appink);font-family:inherit;font-size:12px;font-weight:400;letter-spacing:normal;text-transform:none}
+.trial-context-menu input:focus{outline:2px solid #58d2c655;border-color:#147184}
+.trial-context-actions{display:flex;justify-content:flex-end;gap:7px}
+.trial-context-actions button{height:32px;padding:0 10px;border:1px solid var(--appline);border-radius:5px;background:#fff;color:var(--appink);font-family:inherit;font-size:10px;font-weight:700;cursor:pointer}
+.trial-context-actions button.primary{border-color:#147184;background:#147184;color:#fff}
+.trial-context-actions button:disabled{opacity:.45;cursor:not-allowed}
+.trial-context-menu small{color:var(--appmuted);font-size:9px;line-height:1.5}
+.trial-context-message{color:#0f6e56!important}
