@@ -66,8 +66,15 @@ head -1 "$DEPLOY/dist/server/__vite_rsc_assets_manifest.js"
 # 4. Restart and verify locally.
 echo "==> Restarting com.wyx.web"
 launchctl kickstart -k gui/$(id -u)/com.wyx.web
-sleep 2
-curl -fsS -m 15 http://127.0.0.1:3000/platform -o /tmp/wyx-deploy-platform.html
+ready=0
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if curl -fsS -m 5 http://127.0.0.1:3000/platform -o /tmp/wyx-deploy-platform.html; then ready=1; break; fi
+  sleep 1
+done
+if [[ $ready -ne 1 ]]; then
+  echo "ABORT: com.wyx.web did not become ready after restart" >&2
+  exit 1
+fi
 python3 - <<'PY'
 import re, subprocess, sys
 html = open('/tmp/wyx-deploy-platform.html').read()
