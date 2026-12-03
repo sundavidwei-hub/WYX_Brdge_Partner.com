@@ -40,6 +40,17 @@ http.ServerResponse.prototype.writeHead = function patchedWriteHead(statusCode, 
     const assetOk = url.startsWith('/assets/') && statusCode >= 200 && statusCode < 300;
     const platformHtml =
       (url === '/platform' || url.startsWith('/platform?')) && statusCode === 200;
+    // The service worker must never be cached at the edge. A stale worker keeps
+    // serving an old HTML shell after a deploy and blanks the platform.
+    const workerScript = (url === '/sw.js' || url.startsWith('/sw.js?')) && statusCode === 200;
+    if (workerScript) {
+      this.setHeader('Cache-Control', 'no-store, max-age=0');
+      this.setHeader('CDN-Cache-Control', 'no-store');
+      const last = args.length - 1;
+      if (last >= 0 && args[last] && typeof args[last] === 'object') {
+        args[last] = stripCacheHeaders(args[last]);
+      }
+    }
     if (assetOk) {
       // Never let the edge cache a platform asset. A transient 404 cached under an
       // immutable URL survives hard refreshes and leaves the page blank. Browsers

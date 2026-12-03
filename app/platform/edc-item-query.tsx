@@ -15,6 +15,11 @@ export type EdcQuery = {
   history: string[];
   visit?: string;
   site?: string;
+  /** Attribution and timestamps for the item-level trace. Older records may lack these. */
+  createdAt?: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 };
 
 export const nextQueryStatus: Record<EdcQueryStatus, EdcQueryStatus> = {
@@ -46,6 +51,25 @@ const writeStore = (trial: string, state: QueryStoreState) => {
   window.localStorage.setItem(storeKey(trial), JSON.stringify(state));
 };
 
+/** Shared readers — the EDC item panel, the compliance center and the query tree all use this store. */
+export const readQueryStore = (trial: string): QueryStoreState => readStore(trial);
+export const readQueries = (trial: string): EdcQuery[] => readStore(trial).queries || [];
+export const readQueryAudit = (trial: string): NonNullable<QueryStoreState["audit"]> => readStore(trial).audit || [];
+
+/** Let the summary card and query tree refresh without a page reload. */
+const notifyQueriesChanged = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wyx:queries-changed"));
+};
+
+/** IDs are derived from the highest existing number, never from array length. */
+const nextQueryId = (queries: EdcQuery[]) => {
+  const highest = queries.reduce((max, query) => {
+    const match = /(\d+)$/.exec(query.id || "");
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  return `Q-${String(highest + 1).padStart(4, "0")}`;
+};
+
 const auditEntry = (actor: string, action: string, detail: string) => ({
   id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
   at: new Date().toISOString(),
@@ -71,7 +95,8 @@ export const createItemQuery = (
 ): EdcQuery => {
   const store = readStore(trial);
   const queries = store.queries || [];
-  const id = `Q-${String(queries.length + 1).padStart(4, "0")}`;
+  const id = nextQueryId(queries);
+  const now = new Date().toISOString();
   const query: EdcQuery = {
     id,
     subject: context.subject,
@@ -79,16 +104,21 @@ export const createItemQuery = (
     field: context.field,
     priority: context.priority,
     text: context.text,
-    visit: context.visit,
-    site: context.site,
+    visit: context.visit || "",
+    site: context.site || "",
     status: "Open",
     history: [`${actor.toUpperCase()} · ${new Date().toLocaleString()}: Created — ${context.text}`],
+    createdAt: now,
+    createdBy: actor.toUpperCase(),
+    updatedAt: now,
+    updatedBy: actor.toUpperCase(),
   };
   writeStore(trial, {
     ...store,
     queries: [...queries, query],
     audit: [...(store.audit || []), auditEntry(actor, "QUERY CREATED", `${id} · ${context.subject} · ${context.form} / ${context.field}`)],
   });
+  notifyQueriesChanged();
   return query;
 };
 
@@ -101,10 +131,17 @@ export const respondToQuery = (trial: string, actor: string, id: string, respons
   writeStore(trial, {
     ...store,
     queries: queries.map(query => query.id === id
-      ? { ...query, status: "Answered" as EdcQueryStatus, history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: Response — ${note}`] }
+      ? {
+          ...query,
+          status: "Answered" as EdcQueryStatus,
+          history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: Response — ${note}`],
+          updatedAt: new Date().toISOString(),
+          updatedBy: actor.toUpperCase(),
+        }
       : query),
     audit: [...(store.audit || []), auditEntry(actor, "QUERY RESPONSE", `${id} responded by ${actor.toUpperCase()}: ${note}`)],
   });
+  notifyQueriesChanged();
 };
 
 export const advanceItemQuery = (trial: string, actor: string, id: string) => {
@@ -116,10 +153,17 @@ export const advanceItemQuery = (trial: string, actor: string, id: string) => {
   writeStore(trial, {
     ...store,
     queries: queries.map(query => query.id === id
-      ? { ...query, status, history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: ${query.status} → ${status}`] }
+      ? {
+          ...query,
+          status,
+          history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: ${query.status} → ${status}`],
+          updatedAt: new Date().toISOString(),
+          updatedBy: actor.toUpperCase(),
+        }
       : query),
     audit: [...(store.audit || []), auditEntry(actor, "QUERY STATUS", `${id}: ${target.status} → ${status}`)],
   });
+  notifyQueriesChanged();
 };
 
 export const closeItemQuery = (trial: string, actor: string, id: string) => {
@@ -130,10 +174,17 @@ export const closeItemQuery = (trial: string, actor: string, id: string) => {
   writeStore(trial, {
     ...store,
     queries: queries.map(query => query.id === id
-      ? { ...query, status: "Closed" as EdcQueryStatus, history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: Closed`] }
+      ? {
+          ...query,
+          status: "Closed" as EdcQueryStatus,
+          history: [...query.history, `${actor.toUpperCase()} · ${new Date().toLocaleString()}: Closed`],
+          updatedAt: new Date().toISOString(),
+          updatedBy: actor.toUpperCase(),
+        }
       : query),
     audit: [...(store.audit || []), auditEntry(actor, "QUERY CLOSED", `${id} closed by ${actor.toUpperCase()}`)],
   });
+  notifyQueriesChanged();
 };
 
 type ItemQueryButtonProps = {

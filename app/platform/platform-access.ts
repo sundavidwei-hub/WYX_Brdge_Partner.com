@@ -4,8 +4,9 @@
  * Two credentials exist, and neither is a substitute for the other:
  *   demo  — CRC / CRA accounts. Public by design; can explore the workspace and
  *           archive their own work, but every write lands in a browser-local
- *           sandbox. CRC keeps the four core demo databases; CRA additionally
- *           opens CTMS for PI/site database and SIV activation work.
+ *           sandbox. CRC keeps the four core demo databases plus the role-scoped
+ *           query view over EDC; CRA additionally opens CTMS for PI/site database
+ *           and SIV activation work.
  *   staff — company staff under the shared staff credential (admin, PM,
  *           medical, DM, PV). Verified server-side against
  *           `platform-access.json`; the password never reaches the bundle.
@@ -27,7 +28,7 @@ export const STAFF_ROLES = ["admin", "pm", "medical", "dm", "pv"] as const;
  * responsibilities; CTMS lifecycle controls remain staff/admin-only in the UI.
  * eTMF and the Activity Log remain company-staff surfaces.
  */
-export const DEMO_MODULE_IDS = ["edc", "pv", "iwrs", "training"] as const;
+export const DEMO_MODULE_IDS = ["edc", "queries", "pv", "iwrs", "training"] as const;
 export const DEMO_CRA_MODULE_IDS = ["ctms"] as const;
 
 /** Roles allowed to add, edit, activate and link PI/site records. */
@@ -35,6 +36,24 @@ export const CTMS_PI_SITE_MANAGER_ROLES = ["admin", "pm", "cra"] as const;
 
 export function canManageCtmsPiSite(role: string): boolean {
   return (CTMS_PI_SITE_MANAGER_ROLES as readonly string[]).includes(role);
+}
+
+/** CRA (and admin as superuser) completes site visit reports and forks templates. */
+export function canWriteCtmsVisitReport(role: string): boolean {
+  return role === "cra" || role === "admin";
+}
+
+/** PM (and admin as superuser) reviews, comments on and approves site visit reports. */
+export function canReviewCtmsVisitReport(role: string): boolean {
+  return role === "pm" || role === "admin";
+}
+
+/**
+ * The company email directory is maintained by the administrator alone. Every
+ * other staff role reads it; no demo role sees the module at all.
+ */
+export function canManageEmailAccounts(role: string): boolean {
+  return role === "admin";
 }
 
 export function canAccessModule(tier: AccessTier | null, moduleId: string, role?: string): boolean {

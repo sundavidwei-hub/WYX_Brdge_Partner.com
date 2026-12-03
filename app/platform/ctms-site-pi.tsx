@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { edcSitesByTrial } from "./edc-navigation";
 import { recordActivity } from "./activity-log";
 import { canManageCtmsPiSite } from "./platform-access";
+import CtmsVisitReports, { type VisitAssignmentOption } from "./ctms-visit-reports";
 
-export type CtmsSection = "activation" | "pi" | "site";
+export type CtmsSection = "activation" | "pi" | "site" | "visits";
 
 export const CTMS_PI_SITE_LABELS: Record<CtmsSection, string> = {
   activation: "Site & PI Activation (SIV)",
   pi: "PI Database",
   site: "Site / Institution Database",
+  visits: "Monitoring Visits · PSV / SIV / IMV / COV",
 };
 
 const STORAGE_KEY = "wyx-ctms-pi-site-v1";
@@ -610,6 +612,7 @@ export default function CtmsSitePiManager({ trial, mode, loginRole, onOpen, onCl
         {onOpen && (
           <div className="ctms-pi-site-actions">
             <button onClick={() => onOpen("activation")}><b>Open SIV activation</b><small>Select or add a site and PI for {trial}</small></button>
+            <button onClick={() => onOpen("visits")}><b>Open monitoring visits</b><small>PSV, SIV, IMV and COV reports · CRA completes, PM approves</small></button>
             <button onClick={() => onOpen("pi")}><b>Manage PI database</b><small>Review, add, edit, and check trial participation</small></button>
             <button onClick={() => onOpen("site")}><b>Manage site database</b><small>Institutions and hospitals across all trials</small></button>
           </div>
@@ -743,6 +746,22 @@ export default function CtmsSitePiManager({ trial, mode, loginRole, onOpen, onCl
               </table>
             )}
           </div>
+        </section>
+      )}
+
+      {mode === "visits" && (
+        <section className="ctms-pi-site-visits">
+          <CtmsVisitReports
+            trial={trial}
+            role={loginRole}
+            assignments={trialAssignments.map((assignment): VisitAssignmentOption => ({
+              id: assignment.id,
+              siteName: resolveSite(store, assignment)?.name || clean(assignment.proposedSite?.name || "") || assignment.id,
+              piName: resolvePi(store, assignment)?.name || clean(assignment.proposedPi?.name || "") || "PI not assigned",
+              status: assignment.status,
+            }))}
+            onClose={onClose || (() => setMessage("Use the CTMS module home to return to the trial workspace."))}
+          />
         </section>
       )}
 

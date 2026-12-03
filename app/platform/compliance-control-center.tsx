@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { advanceItemQuery, createItemQuery, readQueries, readQueryAudit, readQueryStore, type EdcQuery } from "./edc-item-query";
 
-type QueryStatus="Open"|"Assigned"|"Answered"|"Reviewed"|"Closed"|"Reopened";
 type DatabaseState="Draft"|"In Entry"|"Under Review"|"Clean"|"Frozen"|"Signed"|"Locked"|"Archived";
 type AuditEntry={id:string;at:string;actor:string;action:string;detail:string};
-type Query={id:string;subject:string;form:string;field:string;priority:string;text:string;status:QueryStatus;history:string[]};
 type ControlState={
   databaseState:DatabaseState;
-  queries:Query[];
   audit:AuditEntry[];
   validation:Record<string,string>;
   training:Record<string,string>;
@@ -21,7 +19,6 @@ type ControlState={
 
 const defaultState:ControlState={
   databaseState:"Draft",
-  queries:[],
   audit:[],
   validation:{
     "URS and intended use":"Draft",
@@ -49,14 +46,11 @@ const defaultState:ControlState={
   signatures:[],
 };
 
-const nextQueryStatus:Record<QueryStatus,QueryStatus>={
-  Open:"Assigned",Assigned:"Answered",Answered:"Reviewed",Reviewed:"Closed",Closed:"Reopened",Reopened:"Answered",
-};
-
 export default function ComplianceControlCenter({trial,role}:{trial:string;role:string}){
   const [state,setState]=useState<ControlState>(defaultState);
+  const [queries,setQueries]=useState<EdcQuery[]>([]);
   const [ready,setReady]=useState(false);
-  const [queryDraft,setQueryDraft]=useState({subject:"",form:"",field:"",priority:"Normal",text:""});
+  const [queryDraft,setQueryDraft]=useState({site:"",visit:"",subject:"",form:"",field:"",priority:"Normal",text:""});
   const [reason,setReason]=useState("");
   const [changeDraft,setChangeDraft]=useState("");
   const storageKey=`wyx-compliance-control/${trial}`;
@@ -65,11 +59,22 @@ export default function ComplianceControlCenter({trial,role}:{trial:string;role:
   const audit=(action:string,detail:string):AuditEntry=>({id:`${Date.now()}-${Math.random().toString(16).slice(2)}`,at:new Date().toISOString(),actor:role.toUpperCase(),action,detail});
 
   useEffect(()=>{
-    try{const saved=window.localStorage.getItem(storageKey);setState(saved?JSON.parse(saved):structuredClone(defaultState));}
+    try{const saved=window.localStorage.getItem(storageKey);setState(saved?{...structuredClone(defaultState),...JSON.parse(saved)}:structuredClone(defaultState));}
     catch{setState(structuredClone(defaultState));}
+    setQueries(readQueries(trial));
     setReady(true);
-  },[storageKey]);
-  useEffect(()=>{if(ready)window.localStorage.setItem(storageKey,JSON.stringify(state));},[ready,state,storageKey]);
+  },[storageKey,trial]);
+  // Query writes go through the shared item-level API; preserve them when this
+  // panel saves its own compliance controls into the same trial store.
+  useEffect(()=>{
+    if(!ready)return;
+    // The saved control object may still carry an old `queries` array from the
+    // original store. Never let that snapshot overwrite queries created after
+    // this panel mounted — the item-level writer is the source of truth.
+    const { queries: _staleQueries, ...controls } = state as ControlState & { queries?: EdcQuery[] };
+    window.localStorage.setItem(storageKey,JSON.stringify({...readQueryStore(trial),...controls}));
+  },[ready,state,storageKey,trial]);
+  const refreshQueries=()=>{setQueries(readQueries(trial));setState(current=>({...current,audit:readQueryAudit(trial)}));};
 
   const updateState=(updater:(current:ControlState)=>ControlState)=>setState(current=>updater(current));
   const changeDatabaseState=(next:DatabaseState)=>{
@@ -78,16 +83,19 @@ export default function ComplianceControlCenter({trial,role}:{trial:string;role:
     setReason("");
   };
   const createQuery=()=>{
-    if(!canManageQueries||!queryDraft.subject.trim()||!queryDraft.form.trim()||!queryDraft.field.trim()||!queryDraft.text.trim())return;
-    const id=`Q-${String(state.queries.length+1).padStart(4,"0")}`;
-    const item:Query={id,...queryDraft,status:"Open",history:[`${role.toUpperCase()} · ${new Date().toLocaleString()}: Created — ${queryDraft.text.trim()}`]};
-    updateState(current=>({...current,queries:[...current.queries,item],audit:[...current.audit,audit("QUERY CREATED",`${id} · ${queryDraft.subject} · ${queryDraft.form}/${queryDraft.field}`)]}));
-    setQueryDraft({subject:"",form:"",field:"",priority:"Normal",text:""});
+    const complete=[queryDraft.site,queryDraft.visit,queryDraft.subject,queryDraft.form,queryDraft.field,queryDraft.text].every(value=>value.trim());
+    if(!canManageQueries||!complete)return;
+    // One writer for every query: the item button and this panel share the
+    // store, the ID sequence and the per-item trace.
+    createItemQuery(trial,role,{
+      site:queryDraft.site.trim(),visit:queryDraft.visit.trim(),subject:queryDraft.subject.trim(),
+      form:queryDraft.form.trim(),field:queryDraft.field.trim(),priority:queryDraft.priority,
+      text:queryDraft.text.trim(),
+    });
+    setQueryDraft({site:"",visit:"",subject:"",form:"",field:"",priority:"Normal",text:""});
+    refreshQueries();
   };
-  const advanceQuery=(item:Query)=>{
-    const status=nextQueryStatus[item.status];
-    updateState(current=>({...current,queries:current.queries.map(query=>query.id===item.id?{...query,status,history:[...query.history,`${role.toUpperCase()} · ${new Date().toLocaleString()}: ${item.status} → ${status}`]}:query),audit:[...current.audit,audit("QUERY STATUS",`${item.id}: ${item.status} → ${status}`)]}));
-  };
+  const advanceQuery=(item:EdcQuery)=>{advanceItemQuery(trial,role,item.id);refreshQueries();};
   const updateControl=(group:"validation"|"training"|"reconciliation",key:string,value:string)=>{
     if(!isAdmin&&group!=="reconciliation")return;
     updateState(current=>({...current,[group]:{...current[group],[key]:value},audit:[...current.audit,audit(group.toUpperCase(),`${key} → ${value}`)]}));
@@ -114,7 +122,7 @@ export default function ComplianceControlCenter({trial,role}:{trial:string;role:
     <header><div><p>Browser-storage implementation · server migration boundary retained</p><h2>{trial} Data Integrity &amp; Compliance Control Center</h2><span>ALCOA+ · GCP · CSV · Part 11 readiness controls</span></div><strong>{readiness}%<small>control readiness</small></strong></header>
     <section className="compliance-summary">
       <span><small>Database state</small><b>{state.databaseState}</b></span>
-      <span><small>Open queries</small><b>{state.queries.filter(item=>item.status!=="Closed").length}</b></span>
+      <span><small>Open queries</small><b>{queries.filter(item=>item.status!=="Closed").length}</b></span>
       <span><small>Audit events</small><b>{state.audit.length}</b></span>
       <span><small>Risk signals</small><b>{state.risks.filter(item=>item.status!=="Closed").length}</b></span>
       <span><small>Backups / drills</small><b>{state.backups.length}</b></span>
@@ -127,7 +135,29 @@ export default function ComplianceControlCenter({trial,role}:{trial:string;role:
       <section><h3>Freeze, Signature &amp; Lock</h3><p>Controlled state changes require an attributable reason. Clean data may be signed before freeze and lock.</p><textarea value={reason} onChange={event=>setReason(event.target.value)} placeholder="Required state-change reason" disabled={!isAdmin}/><div className="state-actions">{(["Draft","In Entry","Under Review","Clean","Frozen","Locked","Archived"] as DatabaseState[]).map(value=><button disabled={!isAdmin||!reason.trim()} onClick={()=>changeDatabaseState(value)} key={value}>{value}</button>)}</div><button className="primary-control" disabled={!["medical","admin"].includes(role)||state.databaseState!=="Clean"} onClick={signDatabase}>Electronically Sign Clean Data</button>{state.signatures.map(item=><small key={item.id}>{item.actor} · {new Date(item.at).toLocaleString()} · {item.meaning}</small>)}</section>
     </div>
 
-    <section className="query-center"><h3>Query Lifecycle</h3><div className="query-create"><input value={queryDraft.subject} onChange={event=>setQueryDraft(current=>({...current,subject:event.target.value}))} placeholder="Subject"/><input value={queryDraft.form} onChange={event=>setQueryDraft(current=>({...current,form:event.target.value}))} placeholder="Form"/><input value={queryDraft.field} onChange={event=>setQueryDraft(current=>({...current,field:event.target.value}))} placeholder="Field"/><select value={queryDraft.priority} onChange={event=>setQueryDraft(current=>({...current,priority:event.target.value}))}><option>Normal</option><option>High</option><option>Critical</option></select><input value={queryDraft.text} onChange={event=>setQueryDraft(current=>({...current,text:event.target.value}))} placeholder="Non-leading query text"/><button disabled={!canManageQueries} onClick={createQuery}>Create Query</button></div>{state.queries.length===0?<p>No controlled queries created.</p>:state.queries.map(item=><div className="query-row" key={item.id}><b>{item.id}</b><span>{item.subject}<small>{item.form} · {item.field} · {item.priority}</small></span><span>{item.text}<small>{item.history[item.history.length-1]}</small></span><em>{item.status}</em><button onClick={()=>advanceQuery(item)}>Advance</button></div>)}</section>
+    <section className="query-center">
+      <h3>Query Lifecycle</h3>
+      <p className="query-note">Every query is generated against one item — site, visit, subject, form and field — and carries its own attributed history. This panel and the item-level Query buttons write to the same controlled store.</p>
+      <div className="query-create">
+        <input value={queryDraft.site} onChange={event=>setQueryDraft(current=>({...current,site:event.target.value}))} placeholder="Site code" aria-label="Site"/>
+        <input value={queryDraft.visit} onChange={event=>setQueryDraft(current=>({...current,visit:event.target.value}))} placeholder="Visit" aria-label="Visit"/>
+        <input value={queryDraft.subject} onChange={event=>setQueryDraft(current=>({...current,subject:event.target.value}))} placeholder="Subject" aria-label="Subject"/>
+        <input value={queryDraft.form} onChange={event=>setQueryDraft(current=>({...current,form:event.target.value}))} placeholder="Form" aria-label="Form"/>
+        <input value={queryDraft.field} onChange={event=>setQueryDraft(current=>({...current,field:event.target.value}))} placeholder="Field" aria-label="Field"/>
+        <select value={queryDraft.priority} onChange={event=>setQueryDraft(current=>({...current,priority:event.target.value}))} aria-label="Priority"><option>Normal</option><option>High</option><option>Critical</option></select>
+        <input value={queryDraft.text} onChange={event=>setQueryDraft(current=>({...current,text:event.target.value}))} placeholder="Non-leading query text" aria-label="Query text"/>
+        <button disabled={!canManageQueries} onClick={createQuery}>Create Query</button>
+      </div>
+      {queries.length===0
+        ? <p>No controlled queries created.</p>
+        : queries.map(item=><div className="query-row" key={item.id}>
+            <b>{item.id}</b>
+            <span>{item.site||"—"} / {item.visit||"—"} / {item.subject}<small>{item.form} · {item.field} · {item.priority}</small></span>
+            <span>{item.text}<small>{item.history[item.history.length-1]}</small></span>
+            <em>{item.status}</em>
+            <button disabled={!canManageQueries||item.status==="Closed"} onClick={()=>advanceQuery(item)}>Advance</button>
+          </div>)}
+    </section>
 
     <div className="compliance-grid lower">
       <section><h3>Change Control</h3><div className="inline-control"><input value={changeDraft} onChange={event=>setChangeDraft(event.target.value)} placeholder="Describe CRF, edit-check, or configuration change"/><button disabled={!isAdmin} onClick={addChange}>Propose</button></div>{state.changes.map(item=><p key={item.id}><b>{item.id} · {item.status}</b><small>{item.description}</small></p>)}</section>
