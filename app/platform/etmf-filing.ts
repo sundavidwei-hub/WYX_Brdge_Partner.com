@@ -1,3 +1,5 @@
+import { baseTrialName } from "./platform-access";
+
 export type EtmfFiledDoc = {
   id: string;
   name: string;
@@ -31,8 +33,10 @@ const studyCodeMap: Record<string, string> = {
   WYX: "WYX",
 };
 
-export const studyCodeFor = (trial: string) =>
-  studyCodeMap[trial] || trial.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "STUDY";
+export const studyCodeFor = (trial: string) => {
+  const base = baseTrialName(trial);
+  return studyCodeMap[base] || base.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || "STUDY";
+};
 
 export const siteNumberOf = (siteCode: string) => siteCode.match(/\d{3}/)?.[0] || "000";
 

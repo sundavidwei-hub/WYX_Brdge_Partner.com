@@ -7,6 +7,7 @@ import { ItemQueryButton, queriesFor, type EdcQuery } from "./edc-item-query";
 import { fileVisitDocument, type FilingResult } from "./etmf-filing";
 import { extractLabValues, extractPdfText } from "./pdf-extract";
 import { visitPdfControlStatus } from "./visit-pdf-controls";
+import { baseTrialName } from "./platform-access";
 
 type SelectedEdc = {
   site: string;
@@ -530,7 +531,7 @@ export default function EnhancedEdcCrf({ selected, trial, role, initialWorkflow 
     return height&&weight?(weight/((height/100)**2)).toFixed(1):"";
   },[values.Height,values.Weight]);
 
-  const criteria = trial === "EAL-HCC-001"
+  const criteria = baseTrialName(trial) === "EAL-HCC-001"
     ? [
         "Signed informed consent before study procedures",
         "Meets protocol-defined HCC diagnosis and surgical requirements",

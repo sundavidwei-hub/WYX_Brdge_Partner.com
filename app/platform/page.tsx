@@ -14,7 +14,7 @@ import { loadVisitPdfControlsFor, saveVisitPdfControls, type VisitPdfControlSett
 import { websiteContentRegistry, websiteContentGroups, headingFontOptions, bodyFontOptions } from "./website-content";
 import { extractPdfText } from "./pdf-extract";
 import { buildRegistration, buildTrialFromProtocol, formatFileSize, generalTemplateSummary, loadProtocolRegistry, parseProtocol, saveProtocolRegistry, type ProtocolMetadata, type ProtocolRegistration } from "./protocol-trial";
-import { DEMO_PASSWORD, canAccessModule, canManageCtmsPiSite, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, readPlatformSession, roleTier, writePlatformSession, type AccessTier } from "./platform-access";
+import { DEMO_INHERITED_CONFIG_KEYS, DEMO_PASSWORD, DEMO_SANDBOX_PREFIX, TRIAL_CATALOG_KEY, TRIAL_RENAME_AUDIT_KEY, baseTrialName, renamedTrialName as resolveRenamedTrial, canAccessModule, canManageCtmsPiSite, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, migrateTrialKeysFromAudit, rawLocalStorage, readPlatformSession, roleTier, writePlatformSession, type AccessTier } from "./platform-access";
 import { recordActivity, getActivities, clearActivities, type ActivityEntry } from "./activity-log";
 import CtmsSitePiManager, { CTMS_PI_SITE_LABELS, type CtmsSection } from "./ctms-site-pi";
 import { saveProtocolVisitTemplate } from "./ctms-visit-report";
@@ -28,7 +28,7 @@ import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureShared
  * server HTML and the first client render identical (no React #418).
  */
 const bootSession = typeof window !== "undefined" ? readPlatformSession() : null;
-if (bootSession?.tier === "demo") installDemoSandbox();
+if (bootSession?.tier === "demo") installDemoSandbox(); else migrateTrialKeysFromAudit();
 
 const modules = [
   { id:"ctms", label:"CTMS", short:"CTM", color:"#45b987" },
@@ -255,7 +255,8 @@ type CrfReviewItem = {
 type OfflineMutation = {id:string;createdAt:string;actorRole:string;trial:string;module:string;action:"LOCAL_DATA_CHANGE";changes:Record<string,string|null>;status:"pending"|"conflict"};
 const offlineQueueKey="wyx-offline-sync-queue-v1";
 const offlineLastSyncKey="wyx-offline-last-sync-v1";
-const trackedLocalState=()=>{const state:Record<string,string>={};for(let index=0;index<window.localStorage.length;index+=1){const key=window.localStorage.key(index);if(!key||!key.startsWith("wyx-")||key===offlineQueueKey||key===offlineLastSyncKey)continue;state[key]=window.localStorage.getItem(key)||"";}return state};
+const trackedLocalState=()=>{const state:Record<string,string>={};for(let index=0;index<window.localStorage.length;index+=1){const key=window.localStorage.key(index);if(!key||!key.startsWith("wyx-")||key===offlineQueueKey||key===offlineLastSyncKey||(DEMO_INHERITED_CONFIG_KEYS as readonly string[]).includes(key))continue;state[key]=window.localStorage.getItem(key)||"";}return state};
+const applyTrialRenames=<T,>(source:Record<string,T>):Record<string,T>=>Object.fromEntries(Object.entries(source||{}).map(([key,value])=>[resolveRenamedTrial(key),value]));
 
 const companyWebsiteUrl = "/wyx-company.html";
 const platformHostname = typeof window !== "undefined" ? window.location.hostname : "";
@@ -408,6 +409,17 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
     setTrial(session.trial||"WYX");
   },[]);
   useEffect(()=>{setRenamedTrialName(trial)},[trial]);
+  // A saved session can point at a trial that an admin has since renamed or
+  // removed. Move it onto the first assigned trial instead of showing a stale
+  // name that no longer exists in the catalog.
+  useEffect(()=>{
+    if(!authenticated||!allowedTrials.length||allowedTrials.includes(trial))return;
+    const mapped=resolveRenamedTrial(trial);
+    const next=allowedTrials.includes(mapped)?mapped:allowedTrials[0];
+    setTrial(next);
+    const session=readPlatformSession();
+    if(session)writePlatformSession({tier:session.tier??accessTier??"demo",role:session.role||loginRole,trial:next,startedAt:session.startedAt||new Date().toISOString()});
+  },[authenticated,allowedTrials,trial,loginRole,accessTier]);
   useEffect(()=>{
     if(!authenticated||!accessTier)return;
     const session=readPlatformSession();
@@ -432,12 +444,16 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
       const saved=window.localStorage.getItem("wyx-edc-demo-state-v1");
       if(saved){
         const parsed=JSON.parse(saved);
-        if(parsed.trialSites)setTrialSites(parsed.trialSites);
-        if(parsed.eligibilityWorkflow)setEligibilityWorkflow(parsed.eligibilityWorkflow);
-        if(parsed.screeningRecords)setScreeningRecords(parsed.screeningRecords);
-        if(parsed.activatedVisits)setActivatedVisits(parsed.activatedVisits);
+        if(parsed.trialSites)setTrialSites(applyTrialRenames(parsed.trialSites));
+        if(parsed.eligibilityWorkflow)setEligibilityWorkflow(applyTrialRenames(parsed.eligibilityWorkflow));
+        if(parsed.screeningRecords)setScreeningRecords(applyTrialRenames(parsed.screeningRecords));
+        if(parsed.activatedVisits)setActivatedVisits(applyTrialRenames(parsed.activatedVisits));
       }
     } catch {}
+    setTrialSites(current=>applyTrialRenames(current));
+    setEligibilityWorkflow(current=>applyTrialRenames(current));
+    setScreeningRecords(current=>applyTrialRenames(current));
+    setActivatedVisits(current=>applyTrialRenames(current));
     setEdcStorageReady(true);
   },[]);
   useEffect(()=>{
@@ -447,8 +463,8 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   useEffect(()=>{
     try{
       const saved=JSON.parse(window.localStorage.getItem("wyx-crf-launch-controls-v1")||"{}");
-      setCrfGuidelines(saved.guidelines||{});
-      setCrfReviewLists(saved.reviewLists||{});
+      setCrfGuidelines(applyTrialRenames(saved.guidelines||{}));
+      setCrfReviewLists(applyTrialRenames(saved.reviewLists||{}));
     }catch{setCrfGuidelines({});setCrfReviewLists({});}
     setLaunchControlsReady(true);
   },[]);
@@ -590,7 +606,8 @@ setCrfReviewDrafts(current=>({...current,[key]:""}));
     const siteNumber=targetSite.code.match(/\d+/)?.[0]||"000";
     const existingSequences=targetSite.subjects.map(subject=>Number(subject.id.match(/(\d{3})$/)?.[1]||0));
     const nextSequence=String(Math.max(0,...existingSequences)+1).padStart(3,"0");
-    const trialPrefix=trial==="EAL-HCC-001"?"EAL":trial==="WYX"?"WYX":trial.replace(/[^A-Za-z0-9]/g,"");
+    const trialBase=baseTrialName(trial);
+    const trialPrefix=trialBase==="EAL-HCC-001"?"EAL":trialBase==="WYX"?"WYX":trialBase.replace(/[^A-Za-z0-9]/g,"");
     const subjectId=`${trialPrefix}-${siteNumber}-${nextSequence}`;
     const sourceVisits=structuredClone(targetSite.subjects[0]?.visits||[]);
     const newSubject={id:subjectId,status:"Screening" as const,visits:sourceVisits};
@@ -698,8 +715,24 @@ setTrialAdminMessage(`${name} created from ${protocolMeta.fileName}. EDC was gen
     setTrialCatalog(current=>current.map(item=>item===oldName?nextName:item));setRoleTrialAssignments(current=>Object.fromEntries(Object.entries(current).map(([role,names])=>[role,names.map(item=>item===oldName?nextName:item)])));
     setTrialSites(renameKeys);setEligibilityWorkflow(renameKeys);setScreeningRecords(renameKeys);setActivatedVisits(renameKeys);setCrfGuidelines(renameKeys);setCrfReviewLists(renameKeys);
     const keys=Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter((key):key is string=>Boolean(key));
-    for(const key of keys){if(key===offlineQueueKey||key===offlineLastSyncKey)continue;const replacementKey=key.replaceAll(`/${oldName}/`,`/${nextName}/`);if(replacementKey!==key){const value=window.localStorage.getItem(key);if(value!==null)window.localStorage.setItem(replacementKey,value);window.localStorage.removeItem(key)}}
-    window.localStorage.setItem("wyx-trial-rename-audit-v1",JSON.stringify([...(JSON.parse(window.localStorage.getItem("wyx-trial-rename-audit-v1")||"[]")),{oldName,newName:nextName,actor:"ADMIN",at:new Date().toISOString(),scope:["EDC","PV","eTMF","IWRS","CTMS"]}]));
+    const renameKey=(key:string)=>key.replaceAll(`/${oldName}/`,`/${nextName}/`).replace(new RegExp(`/${oldName.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}$`),`/${nextName}`);
+    for(const key of keys){if(key===offlineQueueKey||key===offlineLastSyncKey)continue;const replacementKey=renameKey(key);if(replacementKey!==key){const value=window.localStorage.getItem(key);if(value!==null)window.localStorage.setItem(replacementKey,value);window.localStorage.removeItem(key)}}
+    const renameAudit=[...(JSON.parse(window.localStorage.getItem(TRIAL_RENAME_AUDIT_KEY)||"[]") as unknown[]),{oldName,newName:nextName,actor:"ADMIN",at:new Date().toISOString(),scope:["EDC","PV","eTMF","IWRS","CTMS"]}];
+    window.localStorage.setItem(TRIAL_RENAME_AUDIT_KEY,JSON.stringify(renameAudit));
+    // Demo CRC/CRA data lives behind a prefixed namespace that the shim hides.
+    // Migrate those trial keys too, otherwise the renamed study opens empty.
+    const raw=rawLocalStorage();
+    if(raw){
+      for(const key of Array.from({length:raw.length},(_,index)=>raw.key(index)).filter((key):key is string=>Boolean(key)&&key.startsWith(DEMO_SANDBOX_PREFIX))){
+        const suffix=key.slice(DEMO_SANDBOX_PREFIX.length);
+        if((DEMO_INHERITED_CONFIG_KEYS as readonly string[]).includes(suffix))continue;
+        const nextSuffix=renameKey(suffix);
+        if(nextSuffix===suffix)continue;
+        const value=raw.getItem(key);
+        if(value!==null)raw.setItem(`${DEMO_SANDBOX_PREFIX}${nextSuffix}`,value);
+        raw.removeItem(key);
+      }
+    }
     window.dispatchEvent(new Event("wyx-ctms-pi-site-change"));
     window.dispatchEvent(new Event("wyx-ctms-visit-change"));
     setTrial(nextName);setRenamedTrialName(nextName);recordActivity({database:"CTMS",action:"Renamed trial",detail:`${oldName} → ${nextName}`});

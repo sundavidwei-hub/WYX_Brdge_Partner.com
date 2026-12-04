@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EdcSite } from "./edc-navigation";
 import { advanceItemQuery, canCreateQueries, closeItemQuery, nextQueryStatus, readQueries, respondToQuery, type EdcQuery } from "./edc-item-query";
+import { baseTrialName } from "./platform-access";
 
 type QueryItem = { site?: string; subject: string; visit?: string; form: string };
 
@@ -47,7 +48,7 @@ export function scopeLabel(role: string, siteCount: number): string {
 
 /** Sites an account may see. Unknown or staff roles receive every site in the trial. */
 export function scopedSites(role: string, trial: string, sites: EdcSite[]): EdcSite[] {
-  const codes = ROLE_SITE_SCOPE[role]?.[trial];
+  const codes = ROLE_SITE_SCOPE[role]?.[baseTrialName(trial)];
   return codes ? sites.filter(site => codes.includes(site.code)) : sites;
 }
 

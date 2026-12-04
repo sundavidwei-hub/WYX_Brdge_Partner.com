@@ -65,8 +65,18 @@ export function canAccessModule(tier: AccessTier | null, moduleId: string, role?
 }
 
 export const DEMO_SANDBOX_PREFIX = "wyxdemo::";
+/**
+ * Configuration owned by the company workspace, not by a demonstration user.
+ * Demo sessions inherit these keys from the unsanitised store so an admin trial
+ * rename is visible to CRC/CRA accounts. Writes still land in the sandbox, so
+ * the company namespace is never modified from a demo session.
+ */
+export const DEMO_INHERITED_CONFIG_KEYS = ["wyx-trial-catalog-v1", "wyx-trial-rename-audit-v1"] as const;
+export const TRIAL_CATALOG_KEY = DEMO_INHERITED_CONFIG_KEYS[0];
+export const TRIAL_RENAME_AUDIT_KEY = DEMO_INHERITED_CONFIG_KEYS[1];
 const SESSION_KEY = "wyx-platform-session-v1";
 const SANDBOX_FLAG = "__wyxDemoSandboxInstalled";
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export type PlatformSession = {
   tier: AccessTier;
@@ -135,6 +145,94 @@ export function rawLocalStorage(): Storage | null {
   return rawStorage ?? window.localStorage;
 }
 
+/**
+ * Resolve the original trial identity behind a renamed trial. Trial-specific
+ * defaults (site scopes, study codes, visit controls) are keyed to the original
+ * name, so they must keep working after an admin rename.
+ */
+export function baseTrialName(trial: string): string {
+  if (typeof window === "undefined") return trial;
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(TRIAL_RENAME_AUDIT_KEY) || "[]");
+    if (!Array.isArray(parsed)) return trial;
+    const renames = parsed.filter((entry): entry is { oldName: string; newName: string } =>
+      Boolean(entry && typeof entry === "object" && typeof (entry as { oldName?: unknown }).oldName === "string" && typeof (entry as { newName?: unknown }).newName === "string"));
+    let name = trial;
+    for (let pass = 0; pass <= renames.length; pass += 1) {
+      const match = renames.find(entry => entry.newName === name && entry.oldName !== name);
+      if (!match) break;
+      name = match.oldName;
+    }
+    return name;
+  } catch {
+    return trial;
+  }
+}
+
+/**
+ * Apply admin renames to trial-keyed demo records that predate the rename.
+ * Runs before the shim is exposed to modules, so demo data opened after an
+ * admin rename still resolves under the new trial name.
+ */
+/**
+ * Repair trial-keyed records left behind by an admin rename. Covers both the
+ * company namespace and the prefixed demo sandbox, so every role sees the
+ * renamed study with its records intact.
+ */
+export function migrateTrialKeysFromAudit(): void {
+  const store = rawLocalStorage();
+  if (!store) return;
+  try {
+    const parsed: unknown = JSON.parse(store.getItem(TRIAL_RENAME_AUDIT_KEY) || "[]");
+    if (!Array.isArray(parsed)) return;
+    const renames = parsed.filter((entry): entry is { oldName: string; newName: string } =>
+      Boolean(entry && typeof entry === "object" && typeof (entry as { oldName?: unknown }).oldName === "string" && typeof (entry as { newName?: unknown }).newName === "string"));
+    for (const rename of renames) {
+      const keys: string[] = [];
+      for (let index = 0; index < store.length; index += 1) {
+        const key = store.key(index);
+        if (!key || key.startsWith("wyx-trial-")) continue;
+        if (key.startsWith(DEMO_SANDBOX_PREFIX) || key.startsWith("wyx-")) keys.push(key);
+      }
+      for (const key of keys) {
+        const sandbox = key.startsWith(DEMO_SANDBOX_PREFIX);
+        const bare = sandbox ? key.slice(DEMO_SANDBOX_PREFIX.length) : key;
+        if ((DEMO_INHERITED_CONFIG_KEYS as readonly string[]).includes(bare)) continue;
+        const nextBare = bare
+          .replaceAll(`/${rename.oldName}/`, `/${rename.newName}/`)
+          .replace(new RegExp(`/${escapeRegExp(rename.oldName)}$`), `/${rename.newName}`);
+        if (nextBare === bare) continue;
+        const nextKey = sandbox ? `${DEMO_SANDBOX_PREFIX}${nextBare}` : nextBare;
+        const value = store.getItem(key);
+        if (value !== null) store.setItem(nextKey, value);
+        store.removeItem(key);
+      }
+    }
+  } catch {
+    // A malformed audit must never block sign-in or the demo sandbox.
+  }
+}
+
+/** Resolve a trial name forward through the admin rename audit. */
+export function renamedTrialName(trial: string): string {
+  if (typeof window === "undefined") return trial;
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(TRIAL_RENAME_AUDIT_KEY) || "[]");
+    if (!Array.isArray(parsed)) return trial;
+    const renames = parsed.filter((entry): entry is { oldName: string; newName: string } =>
+      Boolean(entry && typeof entry === "object" && typeof (entry as { oldName?: unknown }).oldName === "string" && typeof (entry as { newName?: unknown }).newName === "string"));
+    let name = trial;
+    for (let pass = 0; pass <= renames.length; pass += 1) {
+      const match = renames.find(entry => entry.oldName === name && entry.newName !== name);
+      if (!match) break;
+      name = match.newName;
+    }
+    return name;
+  } catch {
+    return trial;
+  }
+}
+
 export function installDemoSandbox(): boolean {
   if (typeof window === "undefined") return false;
   const scope = window as unknown as Record<string, unknown>;
@@ -151,6 +249,9 @@ export function installDemoSandbox(): boolean {
         const key = real.key(index);
         if (key && key.startsWith(prefix)) keys.push(key.slice(prefix.length));
       }
+      for (const key of DEMO_INHERITED_CONFIG_KEYS) {
+        if (real.getItem(key) !== null && !keys.includes(key)) keys.push(key);
+      }
       return keys;
     };
 
@@ -162,6 +263,9 @@ export function installDemoSandbox(): boolean {
         sandboxKeys().forEach(key => real.removeItem(prefix + key));
       },
       getItem(key: string): string | null {
+        if ((DEMO_INHERITED_CONFIG_KEYS as readonly string[]).includes(key)) {
+          return real.getItem(key) ?? real.getItem(prefix + key);
+        }
         return real.getItem(prefix + key);
       },
       key(index: number): string | null {
@@ -181,6 +285,7 @@ export function installDemoSandbox(): boolean {
       value: shim,
     });
     scope[SANDBOX_FLAG] = true;
+    migrateTrialKeysFromAudit();
     return true;
   } catch {
     return false;

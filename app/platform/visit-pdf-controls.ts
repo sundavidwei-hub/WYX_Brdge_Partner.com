@@ -1,3 +1,5 @@
+import { baseTrialName } from "./platform-access";
+
 export type VisitPdfControlSettings = {
   enabled: boolean;
   roles: string[];
@@ -25,11 +27,15 @@ export const loadVisitPdfControls = (): Record<string, VisitPdfControlSettings> 
   }
 };
 
-export const loadVisitPdfControlsFor = (trial: string): VisitPdfControlSettings =>
-  loadVisitPdfControls()[trial] || { ...defaultSettings, roles: [...defaultSettings.roles] };
+export const loadVisitPdfControlsFor = (trial: string): VisitPdfControlSettings => {
+  const all = loadVisitPdfControls();
+  return all[trial] || all[baseTrialName(trial)] || { ...defaultSettings, roles: [...defaultSettings.roles] };
+};
 
 export const saveVisitPdfControls = (trial: string, settings: VisitPdfControlSettings) => {
   const all = loadVisitPdfControls();
+  const base = baseTrialName(trial);
+  if (base !== trial) delete all[base];
   all[trial] = settings;
   window.localStorage.setItem(storageKey, JSON.stringify(all));
 };
