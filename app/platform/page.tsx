@@ -20,6 +20,7 @@ import CtmsSitePiManager, { CTMS_PI_SITE_LABELS, type CtmsSection } from "./ctms
 import { saveProtocolVisitTemplate } from "./ctms-visit-report";
 import EmailAccountsPanel from "./email-accounts";
 import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureSharedBlob, fetchSharedMetadata, fetchSharedWorkspace, hasRestoredWorkspace, isPublisherBrowser, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedBlobUrl, sharedReviewAppliedAt, type PublishProgress, type SharedMetadata } from "./shared-state";
+import { applyGlobalTrialConfig, fetchGlobalTrialConfig, saveGlobalTrialConfig } from "./trial-config";
 
 /**
  * Install the demo sandbox before React mounts so every module that reads
@@ -272,7 +273,7 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   const [etmfDocs,setEtmfDocs]=useState<EtmfFiledDoc[]>([]); const [etmfStudyOpen,setEtmfStudyOpen]=useState(true); const [etmfSiteOpen,setEtmfSiteOpen]=useState<Record<string,boolean>>({}); const [etmfSubjectOpen,setEtmfSubjectOpen]=useState<Record<string,boolean>>({}); const [selectedStudyDoc,setSelectedStudyDoc]=useState<EtmfFiledDoc|null>(null);
   const [visitPdfSettings,setVisitPdfSettings]=useState<VisitPdfControlSettings>(()=>loadVisitPdfControlsFor("EAL-HCC-001")); const [visitPdfMessage,setVisitPdfMessage]=useState("");
   const allowedTrials=seesAllTrials(loginRole)?trialCatalog:(roleTrialAssignments[loginRole]||trialAssignments[loginRole]||[]).filter(item=>trialCatalog.includes(item));
-  const [serverAvailable,setServerAvailable]=useState(true); const [syncing,setSyncing]=useState(false); const [syncQueue,setSyncQueue]=useState<OfflineMutation[]>([]); const [lastSyncAt,setLastSyncAt]=useState(""); const trackedStateRef=useRef<Record<string,string>>({});
+  const [serverAvailable,setServerAvailable]=useState(true); const [syncing,setSyncing]=useState(false); const [syncQueue,setSyncQueue]=useState<OfflineMutation[]>([]); const [lastSyncAt,setLastSyncAt]=useState(""); const [globalTrialConfigReady,setGlobalTrialConfigReady]=useState(false); const trackedStateRef=useRef<Record<string,string>>({});
   const etmfStudyTree=etmfDocs.length?buildStudyDocTree(etmfDocs,studyCodeFor(trial)):null;
   const edcSites=(trialSites[trial]||[]).filter(site=>loginRole!=="crc"||site.code==="Site 101");
   const canManageEtmf = loginRole === "admin";
@@ -304,8 +305,27 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
     });
   };
   useEffect(()=>{if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=3");},[]);
-  useEffect(()=>{try{const saved=JSON.parse(window.localStorage.getItem("wyx-trial-catalog-v1")||"{}");if(Array.isArray(saved.trials)&&saved.trials.length)setTrialCatalog(saved.trials);if(saved.assignments)setRoleTrialAssignments(saved.assignments)}catch{}},[]);
-  useEffect(()=>{window.localStorage.setItem("wyx-trial-catalog-v1",JSON.stringify({trials:trialCatalog,assignments:roleTrialAssignments,updatedAt:new Date().toISOString()}))},[trialCatalog,roleTrialAssignments]);
+  useEffect(()=>{
+    let cancelled=false;
+    (async()=>{
+      let applied=false;
+      try{
+        const globalConfig=await fetchGlobalTrialConfig();
+        if(globalConfig&&!cancelled){
+          applyGlobalTrialConfig(globalConfig);
+          setTrialCatalog(globalConfig.trials);
+          if(globalConfig.assignments)setRoleTrialAssignments(globalConfig.assignments);
+          applied=true;
+        }
+      }catch{ /* fall back to browser-local catalog */ }
+      if(!applied&&!cancelled){
+        try{const saved=JSON.parse(window.localStorage.getItem(TRIAL_CATALOG_KEY)||"{}");if(Array.isArray(saved.trials)&&saved.trials.length)setTrialCatalog(saved.trials);if(saved.assignments)setRoleTrialAssignments(saved.assignments)}catch{}
+      }
+      if(!cancelled)setGlobalTrialConfigReady(true);
+    })();
+    return ()=>{cancelled=true};
+  },[]);
+  useEffect(()=>{if(!globalTrialConfigReady)return;window.localStorage.setItem(TRIAL_CATALOG_KEY,JSON.stringify({trials:trialCatalog,assignments:roleTrialAssignments,updatedAt:new Date().toISOString()}))},[trialCatalog,roleTrialAssignments,globalTrialConfigReady]);
   useEffect(()=>{setProtocolRegistry(loadProtocolRegistry())},[]);
   const [activities,setActivities]=useState<ActivityEntry[]>([]); const [activityDb,setActivityDb]=useState("");
   useEffect(()=>{ if(active!=="activity")return; setActivities(getActivities({database:activityDb||undefined})); },[active,activityDb]);
@@ -664,7 +684,10 @@ setRecords(current=>({...current,[`discontinued/${selectedEdc.subject}/${reason}
     const name=normalizeTrialName(newTrialName);
     if(!name){setTrialAdminMessage("Enter a trial name.");return}
     if(trialCatalog.some(item=>item.toLowerCase()===name.toLowerCase())){setTrialAdminMessage("That trial already exists.");return}
-    setTrialCatalog(current=>[...current,name]);setRoleTrialAssignments(current=>({...current,admin:[...new Set([...(current.admin||[]),name])]}));setTrialSites(current=>({...current,[name]:[]}));setTrial(name);setNewTrialName("");setRenamedTrialName(name);recordActivity({database:"CTMS",action:"Created trial",detail:name});
+    const nextCatalog=[...trialCatalog,name];
+    const nextAssignments={...roleTrialAssignments,admin:[...new Set([...(roleTrialAssignments.admin||[]),name])]};
+    setTrialCatalog(nextCatalog);setRoleTrialAssignments(nextAssignments);setTrialSites(current=>({...current,[name]:[]}));setTrial(name);setNewTrialName("");setRenamedTrialName(name);recordActivity({database:"CTMS",action:"Created trial",detail:name});
+    void saveGlobalTrialConfig({trials:nextCatalog,assignments:nextAssignments},loginRole,loginPassword);
 setTrialAdminMessage(`${name} created and synchronized as a shared trial across all five databases.`);
   };
   const readProtocolFile=async(file:File)=>{
@@ -690,8 +713,11 @@ setTrialAdminMessage(`${name} created and synchronized as a shared trial across 
     if(trialCatalog.some(item=>item.toLowerCase()===name.toLowerCase())){setTrialAdminMessage("That trial already exists.");return}
     const summary=generalTemplateSummary();
     const sites=buildTrialFromProtocol(protocolMeta);
-    setTrialCatalog(current=>[...current,name]);
-    setRoleTrialAssignments(current=>({...current,admin:[...new Set([...(current.admin||[]),name])]}));
+    const nextCatalog=[...trialCatalog,name];
+    const nextAssignments={...roleTrialAssignments,admin:[...new Set([...(roleTrialAssignments.admin||[]),name])]};
+    setTrialCatalog(nextCatalog);
+    setRoleTrialAssignments(nextAssignments);
+    void saveGlobalTrialConfig({trials:nextCatalog,assignments:nextAssignments},loginRole,loginPassword);
     setTrialSites(current=>({...current,[name]:sites}));
     const registration=buildRegistration(name,protocolMeta,loginRole.toUpperCase(),["EDC","PV","eTMF","IWRS","CTMS"]);
     const nextRegistry=[...protocolRegistry,registration];
@@ -712,13 +738,17 @@ setTrialAdminMessage(`${name} created from ${protocolMeta.fileName}. EDC was gen
     if(nextName!==oldName&&trialCatalog.some(item=>item.toLowerCase()===nextName.toLowerCase())){setTrialAdminMessage("That trial name is already in use.");return false}
     if(nextName===oldName){setTrialAdminMessage("No name change was made.");return false}
     const renameKeys=<T,>(source:Record<string,T>)=>Object.fromEntries(Object.entries(source).map(([key,value])=>[key===oldName?nextName:key.startsWith(`${oldName}/`)?`${nextName}${key.slice(oldName.length)}`:key,value])) as Record<string,T>;
-    setTrialCatalog(current=>current.map(item=>item===oldName?nextName:item));setRoleTrialAssignments(current=>Object.fromEntries(Object.entries(current).map(([role,names])=>[role,names.map(item=>item===oldName?nextName:item)])));
+    const nextCatalog=trialCatalog.map(item=>item===oldName?nextName:item);
+    const nextAssignments=Object.fromEntries(Object.entries(roleTrialAssignments).map(([role,names])=>[role,names.map(item=>item===oldName?nextName:item)]));
+    setTrialCatalog(nextCatalog);setRoleTrialAssignments(nextAssignments);
     setTrialSites(renameKeys);setEligibilityWorkflow(renameKeys);setScreeningRecords(renameKeys);setActivatedVisits(renameKeys);setCrfGuidelines(renameKeys);setCrfReviewLists(renameKeys);
     const keys=Array.from({length:window.localStorage.length},(_,index)=>window.localStorage.key(index)).filter((key):key is string=>Boolean(key));
     const renameKey=(key:string)=>key.replaceAll(`/${oldName}/`,`/${nextName}/`).replace(new RegExp(`/${oldName.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}$`),`/${nextName}`);
     for(const key of keys){if(key===offlineQueueKey||key===offlineLastSyncKey)continue;const replacementKey=renameKey(key);if(replacementKey!==key){const value=window.localStorage.getItem(key);if(value!==null)window.localStorage.setItem(replacementKey,value);window.localStorage.removeItem(key)}}
-    const renameAudit=[...(JSON.parse(window.localStorage.getItem(TRIAL_RENAME_AUDIT_KEY)||"[]") as unknown[]),{oldName,newName:nextName,actor:"ADMIN",at:new Date().toISOString(),scope:["EDC","PV","eTMF","IWRS","CTMS"]}];
+    const renameAudit=[...(JSON.parse(window.localStorage.getItem(TRIAL_RENAME_AUDIT_KEY)||"[]") as {oldName:string;newName:string;actor?:string;at?:string;scope?:string[]}[]),{oldName,newName:nextName,actor:"ADMIN",at:new Date().toISOString(),scope:["EDC","PV","eTMF","IWRS","CTMS"]}];
     window.localStorage.setItem(TRIAL_RENAME_AUDIT_KEY,JSON.stringify(renameAudit));
+    rawLocalStorage()?.setItem(TRIAL_RENAME_AUDIT_KEY,JSON.stringify(renameAudit));
+    void saveGlobalTrialConfig({trials:nextCatalog,assignments:nextAssignments,audit:renameAudit},loginRole,loginPassword);
     // Demo CRC/CRA data lives behind a prefixed namespace that the shim hides.
     // Migrate those trial keys too, otherwise the renamed study opens empty.
     const raw=rawLocalStorage();
