@@ -14,13 +14,15 @@ import { loadVisitPdfControlsFor, saveVisitPdfControls, type VisitPdfControlSett
 import { websiteContentRegistry, websiteContentGroups, headingFontOptions, bodyFontOptions } from "./website-content";
 import { extractPdfText } from "./pdf-extract";
 import { buildRegistration, buildTrialFromProtocol, formatFileSize, generalTemplateSummary, loadProtocolRegistry, parseProtocol, saveProtocolRegistry, type ProtocolMetadata, type ProtocolRegistration } from "./protocol-trial";
-import { DEMO_INHERITED_CONFIG_KEYS, DEMO_PASSWORD, DEMO_SANDBOX_PREFIX, TRIAL_CATALOG_KEY, TRIAL_RENAME_AUDIT_KEY, baseTrialName, renamedTrialName as resolveRenamedTrial, canAccessModule, canManageCtmsPiSite, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, migrateTrialKeysFromAudit, rawLocalStorage, readPlatformSession, roleTier, writePlatformSession, type AccessTier } from "./platform-access";
+import { DEMO_INHERITED_CONFIG_KEYS, DEMO_PASSWORD, DEMO_SANDBOX_PREFIX, TRIAL_CATALOG_KEY, TRIAL_RENAME_AUDIT_KEY, baseTrialName, renamedTrialName as resolveRenamedTrial, canAccessModule, canManageCtmsPiSite, clearDemoSandbox, clearPlatformSession, downloadDemoArchive, installDemoSandbox, migrateTrialKeysFromAudit, rawLocalStorage, readPlatformSession, roleTier, updatePlatformSession, writePlatformSession, type AccessTier } from "./platform-access";
 import { recordActivity, getActivities, clearActivities, type ActivityEntry } from "./activity-log";
 import CtmsSitePiManager, { CTMS_PI_SITE_LABELS, type CtmsSection } from "./ctms-site-pi";
 import { saveProtocolVisitTemplate } from "./ctms-visit-report";
 import EmailAccountsPanel from "./email-accounts";
 import { applySharedWorkspace, clearReviewParam, currentReviewCode, ensureSharedBlob, fetchSharedMetadata, fetchSharedWorkspace, hasRestoredWorkspace, isPublisherBrowser, publishSharedWorkspace, rememberReviewCode, reviewCodeFromUrl, reviewUrl, sharedBlobUrl, sharedReviewAppliedAt, type PublishProgress, type SharedMetadata } from "./shared-state";
 import { applyGlobalTrialConfig, fetchGlobalTrialConfig, saveGlobalTrialConfig } from "./trial-config";
+import AccessRequestsPanel from "./access-requests";
+import { changeWorkingPassword, claimWorkingInvite, fetchWorkingProfile, issueApproverToken, loginWorkingAccess, passwordPolicyError, requestWorkingAccess, type WorkingAccount, type WorkingAuthResult } from "./working-access";
 
 /**
  * Install the demo sandbox before React mounts so every module that reads
@@ -267,15 +269,29 @@ const trainingSystemUrl =
     : "https://training.wyxbionexus.com";
 
 export default function Platform(){
-  const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("admin"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [accessTier,setAccessTier]=useState<AccessTier|null>(null); const [signingIn,setSigningIn]=useState(false); const [demoArchiveNote,setDemoArchiveNote]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [selectedSop,setSelectedSop]=useState<SopDocument|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<SelectedEdc|null>(null); const [selectedModuleItem,setSelectedModuleItem]=useState(""); const [pvCases,setPvCases]=useState<PvCase[]>([]); const [selectedPvCase,setSelectedPvCase]=useState(""); const [pvReviewDraft,setPvReviewDraft]=useState(""); const [pvContext,setPvContext]=useState<{key:string;x:number;y:number}|null>(null); const [pvRevision,setPvRevision]=useState(0); const [trialSites,setTrialSites]=useState<Record<string,EdcSite[]>>(()=>structuredClone(edcSitesByTrial)); const [eligibilityWorkflow,setEligibilityWorkflow]=useState<Record<string,string>>({}); const [screeningRecords,setScreeningRecords]=useState<Record<string,ScreeningRecord>>({}); const [activatedVisits,setActivatedVisits]=useState<Record<string,string[]>>({}); const [crfGuidelines,setCrfGuidelines]=useState<Record<string,CrfGuideline>>({}); const [crfReviewLists,setCrfReviewLists]=useState<Record<string,CrfReviewItem[]>>({}); const [crfReviewDrafts,setCrfReviewDrafts]=useState<Record<string,string>>({}); const [launchControlsReady,setLaunchControlsReady]=useState(false); const [edcStorageReady,setEdcStorageReady]=useState(false); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active]||data.overview;
+  const [authenticated,setAuthenticated]=useState(false); const [loginRole,setLoginRole]=useState("crc"); const [loginPassword,setLoginPassword]=useState(""); const [loginError,setLoginError]=useState(""); const [accessTier,setAccessTier]=useState<AccessTier|null>(null); const [signingIn,setSigningIn]=useState(false); const [demoArchiveNote,setDemoArchiveNote]=useState(""); const [active,setActive]=useState("overview"); const [trial,setTrial]=useState("WYX"); const [selectedSop,setSelectedSop]=useState<SopDocument|null>(null); const [edcOpen,setEdcOpen]=useState(true); const [edcSite,setEdcSite]=useState(""); const [edcSubject,setEdcSubject]=useState(""); const [edcVisit,setEdcVisit]=useState(""); const [selectedEdc,setSelectedEdc]=useState<SelectedEdc|null>(null); const [selectedModuleItem,setSelectedModuleItem]=useState(""); const [pvCases,setPvCases]=useState<PvCase[]>([]); const [selectedPvCase,setSelectedPvCase]=useState(""); const [pvReviewDraft,setPvReviewDraft]=useState(""); const [pvContext,setPvContext]=useState<{key:string;x:number;y:number}|null>(null); const [pvRevision,setPvRevision]=useState(0); const [trialSites,setTrialSites]=useState<Record<string,EdcSite[]>>(()=>structuredClone(edcSitesByTrial)); const [eligibilityWorkflow,setEligibilityWorkflow]=useState<Record<string,string>>({}); const [screeningRecords,setScreeningRecords]=useState<Record<string,ScreeningRecord>>({}); const [activatedVisits,setActivatedVisits]=useState<Record<string,string[]>>({}); const [crfGuidelines,setCrfGuidelines]=useState<Record<string,CrfGuideline>>({}); const [crfReviewLists,setCrfReviewLists]=useState<Record<string,CrfReviewItem[]>>({}); const [crfReviewDrafts,setCrfReviewDrafts]=useState<Record<string,string>>({}); const [launchControlsReady,setLaunchControlsReady]=useState(false); const [edcStorageReady,setEdcStorageReady]=useState(false); const [records,setRecords]=useState<Record<string,number>>({mh:0,medication:0,baseline:0,ae:0,sae:0,ip:0,lab:0,reconciliation:0,pvReport:0}); const view=data[active]||data.overview;
+  const [loginMode,setLoginMode]=useState<"demo"|"working"|"staff">("demo");
+  const [workingEmail,setWorkingEmail]=useState(""); const [workingPassword,setWorkingPassword]=useState("");
+  const [requestOpen,setRequestOpen]=useState(false); const [requestName,setRequestName]=useState(""); const [requestRole,setRequestRole]=useState("crc"); const [requestNote,setRequestNote]=useState(""); const [requestMessage,setRequestMessage]=useState(""); const [requestBusy,setRequestBusy]=useState(false);
+  const [workingAccount,setWorkingAccount]=useState<WorkingAccount|null>(null); const [workingSessionToken,setWorkingSessionToken]=useState(""); const [workingTrials,setWorkingTrials]=useState<string[]>([]); const [workingSites,setWorkingSites]=useState<string[]>([]); const [approverToken,setApproverToken]=useState("");
+  const [pendingPasswordChange,setPendingPasswordChange]=useState(false); const [newPassword,setNewPassword]=useState(""); const [confirmPassword,setConfirmPassword]=useState(""); const [passwordMessage,setPasswordMessage]=useState("");
 const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots,setWcSlots]=useState<Record<string,{lines:string[];original:string[]}>>({}); const [wcFonts,setWcFonts]=useState<{heading:string;body:string}>({heading:"",body:""}); const [wcStatus,setWcStatus]=useState(""); const [wcPreviewReload,setWcPreviewReload]=useState(0); const wcLoadedRef=useRef(false); const wcPreviewRef=useRef<HTMLIFrameElement|null>(null); const wcPreviewTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const [trialCatalog,setTrialCatalog]=useState<string[]>(trials); const [roleTrialAssignments,setRoleTrialAssignments]=useState<Record<string,string[]>>(trialAssignments); const [newTrialName,setNewTrialName]=useState(""); const [renamedTrialName,setRenamedTrialName]=useState(""); const [trialAdminMessage,setTrialAdminMessage]=useState(""); const [navTrialsOpen,setNavTrialsOpen]=useState(true); const [trialMenu,setTrialMenu]=useState<{trial:string;x:number;y:number}|null>(null); const [trialMenuName,setTrialMenuName]=useState(""); const [protocolMeta,setProtocolMeta]=useState<ProtocolMetadata|null>(null); const [protocolBusy,setProtocolBusy]=useState(false); const [protocolTrialName,setProtocolTrialName]=useState(""); const [protocolRegistry,setProtocolRegistry]=useState<ProtocolRegistration[]>([]); const protocolInputRef=useRef<HTMLInputElement|null>(null);
   const [etmfDocs,setEtmfDocs]=useState<EtmfFiledDoc[]>([]); const [etmfStudyOpen,setEtmfStudyOpen]=useState(true); const [etmfSiteOpen,setEtmfSiteOpen]=useState<Record<string,boolean>>({}); const [etmfSubjectOpen,setEtmfSubjectOpen]=useState<Record<string,boolean>>({}); const [selectedStudyDoc,setSelectedStudyDoc]=useState<EtmfFiledDoc|null>(null);
   const [visitPdfSettings,setVisitPdfSettings]=useState<VisitPdfControlSettings>(()=>loadVisitPdfControlsFor("EAL-HCC-001")); const [visitPdfMessage,setVisitPdfMessage]=useState("");
-  const allowedTrials=seesAllTrials(loginRole)?trialCatalog:(roleTrialAssignments[loginRole]||trialAssignments[loginRole]||[]).filter(item=>trialCatalog.includes(item));
+  const allowedTrials=accessTier==="working"&&workingTrials.length
+    ? workingTrials.filter(item=>trialCatalog.includes(item))
+    : seesAllTrials(loginRole)?trialCatalog:(roleTrialAssignments[loginRole]||trialAssignments[loginRole]||[]).filter(item=>trialCatalog.includes(item));
   const [serverAvailable,setServerAvailable]=useState(true); const [syncing,setSyncing]=useState(false); const [syncQueue,setSyncQueue]=useState<OfflineMutation[]>([]); const [lastSyncAt,setLastSyncAt]=useState(""); const [globalTrialConfigReady,setGlobalTrialConfigReady]=useState(false); const trackedStateRef=useRef<Record<string,string>>({});
   const etmfStudyTree=etmfDocs.length?buildStudyDocTree(etmfDocs,studyCodeFor(trial)):null;
-  const edcSites=(trialSites[trial]||[]).filter(site=>loginRole!=="crc"||site.code==="Site 101");
+  const edcSites=(trialSites[trial]||[]).filter(site=>{
+    if(accessTier==="working"){
+      if(!workingSites.length)return true;
+      const assigned=new Set(workingSites.map(item=>item.toLowerCase()));
+      return assigned.has(site.code.toLowerCase())||assigned.has(site.name.toLowerCase());
+    }
+    return loginRole!=="crc"||site.code==="Site 101";
+  });
   const canManageEtmf = loginRole === "admin";
   const canManagePiSite = canManageCtmsPiSite(loginRole);
   const piSiteLabels = Object.values(CTMS_PI_SITE_LABELS) as string[];
@@ -422,11 +438,42 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
   useEffect(()=>{
     const session=readPlatformSession();
     if(!session)return;
+    if(session.tier==="working"){
+      if(!session.sessionToken)return;
+      void fetchWorkingProfile(session.sessionToken).then(result=>{
+        const account=result.account;
+        setWorkingAccount(account);setWorkingSessionToken(result.sessionToken);
+        setWorkingTrials(account.trials||[]);setWorkingSites(account.sites||[]);
+        setLoginRole(account.role);setAccessTier("working");setActive("overview");
+        setTrial(account.trials?.[0]||session.trial||"WYX");
+        updatePlatformSession({sessionToken:result.sessionToken,role:account.role,trial:account.trials?.[0]||session.trial,accountTrials:account.trials,accountSites:account.sites});
+        if(result.mustChangePassword){setPendingPasswordChange(true);return}
+        setAuthenticated(true);
+      }).catch(()=>clearPlatformSession());
+      return;
+    }
     setAuthenticated(true);
     setLoginRole(session.role||"admin");
+    setApproverToken(session.approverToken||"");
     setAccessTier(session.tier??null);
     setActive(session.tier==="demo"?"edc":"overview");
     setTrial(session.trial||"WYX");
+  },[]);
+  useEffect(()=>{
+    if(typeof window==="undefined")return;
+    const token=new URLSearchParams(window.location.search).get("invite");
+    if(!token)return;
+    window.history.replaceState({},document.title,window.location.pathname);
+    void claimWorkingInvite(token).then(result=>{
+      setLoginMode("working");setWorkingEmail(result.account.email);
+      setWorkingAccount(result.account);setWorkingSessionToken(result.sessionToken);
+      setWorkingTrials(result.account.trials||[]);setWorkingSites(result.account.sites||[]);
+      setLoginRole(result.account.role);setAccessTier("working");setTrial(result.account.trials?.[0]||"WYX");
+      setLoginError("");
+      if(result.mustChangePassword){setPendingPasswordChange(true);return}
+      writePlatformSession({tier:"working",role:result.account.role,trial:result.account.trials?.[0]||"WYX",startedAt:new Date().toISOString(),accountId:result.account.id,sessionToken:result.sessionToken,accountTrials:result.account.trials,accountSites:result.account.sites});
+      setAuthenticated(true);
+    }).catch(error=>{setLoginMode("working");setLoginError(error instanceof Error?error.message:"This invitation link could not be used.")});
   },[]);
   useEffect(()=>{setRenamedTrialName(trial)},[trial]);
   // A saved session can point at a trial that an admin has since renamed or
@@ -437,14 +484,13 @@ const [wcLines,setWcLines]=useState<Record<string,string[]>>({}); const [wcSlots
     const mapped=resolveRenamedTrial(trial);
     const next=allowedTrials.includes(mapped)?mapped:allowedTrials[0];
     setTrial(next);
-    const session=readPlatformSession();
-    if(session)writePlatformSession({tier:session.tier??accessTier??"demo",role:session.role||loginRole,trial:next,startedAt:session.startedAt||new Date().toISOString()});
+    updatePlatformSession({role:loginRole,trial:next});
   },[authenticated,allowedTrials,trial,loginRole,accessTier]);
   useEffect(()=>{
     if(!authenticated||!accessTier)return;
     const session=readPlatformSession();
     if(session?.trial===trial)return;
-    writePlatformSession({tier:accessTier,role:loginRole,trial,startedAt:session?.startedAt||new Date().toISOString()});
+    updatePlatformSession({role:loginRole,trial});
   },[authenticated,accessTier,loginRole,trial]);
   useEffect(()=>{
     if(!trialMenu)return;
@@ -812,16 +858,58 @@ setTrialAdminMessage(`${name} created from ${protocolMeta.fileName}. EDC was gen
     const firstAssignedTrial=assignedTrials[0];
     if(!firstAssignedTrial){setLoginError("No trial is assigned to this account.");return}
     setLoginError("");
-    writePlatformSession({tier,role:loginRole,trial:firstAssignedTrial,startedAt:new Date().toISOString()});
+    let nextApproverToken="";
+    if(tier==="staff"&&(loginRole==="admin"||loginRole==="pm")){
+      try{nextApproverToken=(await issueApproverToken(loginRole,loginPassword)).approverToken}catch{nextApproverToken=""}
+    }
+    setApproverToken(nextApproverToken);
+    writePlatformSession({tier,role:loginRole,trial:firstAssignedTrial,startedAt:new Date().toISOString(),approverToken:nextApproverToken});
     if(tier==="demo")installDemoSandbox();
     // Reload so every module re-initialises inside the correct storage namespace.
     setAccessTier(tier);setTrial(firstAssignedTrial);setActive(tier==="demo"?"edc":"overview");setEdcSite("");setEdcSubject("");setEdcVisit("");setSelectedEdc(null);setAuthenticated(true);
     recordActivity({database:"Platform",action:"Signed in",detail:`Role: ${loginRole.toUpperCase()}`});
-    if(typeof window!=="undefined")window.location.reload();
   };
-  const signOut=()=>{clearPlatformSession();if(accessTier==="demo")clearDemoSandbox();setAuthenticated(false);setLoginPassword("");setAccessTier(null);setDemoArchiveNote("");goPlatformHome()};
+  const applyWorkingAuth=(result:WorkingAuthResult)=>{
+    setWorkingAccount(result.account);setWorkingSessionToken(result.sessionToken);
+    setWorkingTrials(result.account.trials||[]);setWorkingSites(result.account.sites||[]);
+    setLoginRole(result.account.role);setAccessTier("working");setLoginError("");
+    setPasswordMessage("");setNewPassword("");setConfirmPassword("");
+    if(result.mustChangePassword){setPendingPasswordChange(true);return}
+    setPendingPasswordChange(false);
+    const firstTrial=result.account.trials?.[0]||"WYX";
+    writePlatformSession({tier:"working",role:result.account.role,trial:firstTrial,startedAt:new Date().toISOString(),accountId:result.account.id,sessionToken:result.sessionToken,accountTrials:result.account.trials,accountSites:result.account.sites});
+    setTrial(firstTrial);setActive("overview");setAuthenticated(true);
+  };
+  const workingSignIn=async(event:React.FormEvent)=>{
+    event.preventDefault();setLoginError("");
+    try{applyWorkingAuth(await loginWorkingAccess(workingEmail,workingPassword))}
+    catch(error){setLoginError(error instanceof Error?error.message:"Working sign-in is unavailable.")}
+  };
+  const submitAccessRequest=async(event:React.FormEvent)=>{
+    event.preventDefault();setRequestBusy(true);setRequestMessage("");
+    try{
+      const result=await requestWorkingAccess({name:requestName,email:workingEmail,role:requestRole,note:requestNote});
+      setRequestMessage(result.emailSent?"Request sent to the WYX study team. An administrator or PM will review it.":"Request recorded. Email delivery is not configured on this server; contact support@wyxbionexus.com.");
+      setRequestName("");setRequestNote("");
+    }catch(error){setRequestMessage(error instanceof Error?error.message:"The request could not be sent.")}
+    finally{setRequestBusy(false)}
+  };
+  const submitPasswordChange=async(event:React.FormEvent)=>{
+    event.preventDefault();setPasswordMessage("");
+    const policy=passwordPolicyError(newPassword,confirmPassword);
+    if(policy){setPasswordMessage(policy);return}
+    try{applyWorkingAuth(await changeWorkingPassword({sessionToken:workingSessionToken,newPassword}))}
+    catch(error){setPasswordMessage(error instanceof Error?error.message:"The password could not be changed.")}
+  };
+  const signOut=()=>{clearPlatformSession();if(accessTier==="demo")clearDemoSandbox();setAuthenticated(false);setLoginPassword("");setAccessTier(null);setDemoArchiveNote("");setPendingPasswordChange(false);setWorkingAccount(null);setWorkingSessionToken("");goPlatformHome()};
   const archiveDemoWork=()=>{try{const file=downloadDemoArchive(loginRole);setDemoArchiveNote(`Saved ${file} — sandbox data from this browser only.`)}catch{setDemoArchiveNote("This browser blocked the archive download.")}};
-  if(!authenticated)return <main className="platform-login"><section className="login-story"><div className="login-brand"><b>W</b><span>WYX<small>Unified Platform</small></span></div><a className="back-website" href={companyWebsiteUrl}>← Back to WYX Website</a><div><p className="app-eyebrow">Secure clinical workspace</p><h1>Connected work.<br/>Controlled access.</h1><p>Sign in to access your assigned trials and role-authorized clinical databases.</p></div><footer><span>United States environment</span><span>China environment</span><span>Offline continuity</span><span>Role-based access</span></footer></section><section className="login-panel"><form onSubmit={signIn}><p className="app-eyebrow">User access</p><h2>Sign in to WYX</h2><p>Choose your role. CRC and CRA demonstration accounts use the shared demo credential: CRC sees EDC, PV, IWRS and Training; CRA also opens CTMS PI &amp; Site management. WYX staff (including PM) sign in with the staff credential and retain every module.</p><label>Account<select value={loginRole} onChange={event=>setLoginRole(event.target.value)}>{loginAccounts.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><label>Password<input type="password" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} autoComplete="current-password" required placeholder="Enter password"/></label><button type="submit" disabled={signingIn}>{signingIn?"Verifying…":"Secure sign in"}</button><span className="login-error" role="alert">{loginError}</span>{(shareCode||shareMeta?.published)&&<div className="review-login-banner"><b>Shared review workspace</b><span>{reviewReady?"This browser now holds the published workspace. ":"A published workspace is available. "}Sign in with the staff credential or the CRC/CRA demonstration credential — both can restore the published workspace into their own browser.</span>{shareMessage&&<small>{shareMessage}</small>}{shareCode&&!reviewReady&&!shareBusy&&<button type="button" className="review-load-button" onClick={()=>void restoreWorkspace(shareCode)}>Load published workspace</button>}</div>}<aside><b>Demonstration access — CRC / CRA:</b> demo123<br/><b>Company access — Administrator:</b> credential issued to WYX staff<br/>Demonstration sessions run in a browser-local sandbox: CRC is limited to EDC, PV, IWRS and Training; CRA also opens CTMS PI &amp; Site management; nothing you change reaches the company workspace. A previously authorized device can reopen its cached workspace during a temporary outage.</aside></form></section></main>;
+  const loginStory=<section className="login-story"><div className="login-brand"><b>W</b><span>WYX<small>Unified Platform</small></span></div><a className="back-website" href={companyWebsiteUrl}>← Back to WYX Website</a><div><p className="app-eyebrow">Secure clinical workspace</p><h1>Connected work.<br/>Controlled access.</h1><p>Sign in to access your assigned trials and role-authorized clinical databases.</p></div><footer><span>United States environment</span><span>China environment</span><span>Offline continuity</span><span>Role-based access</span></footer></section>;
+  if(pendingPasswordChange)return <main className="platform-login">{loginStory}<section className="login-panel"><form onSubmit={submitPasswordChange}><p className="app-eyebrow">First sign-in</p><h2>Set your password</h2><p>Signed in as <b>{workingAccount?.email||workingEmail}</b>. Choose a new password before entering the workspace. This step is required for every newly approved account.</p><label>New password<input type="password" value={newPassword} onChange={event=>setNewPassword(event.target.value)} autoComplete="new-password" required/></label><label>Confirm password<input type="password" value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)} autoComplete="new-password" required/></label><ul className="password-rules"><li>At least 8 characters</li><li>One lowercase and one uppercase letter</li><li>One number</li><li>One special character</li></ul><button type="submit">Save password and continue</button><span className="login-error" role="alert">{passwordMessage}</span></form></section></main>;
+  if(!authenticated)return <main className="platform-login">{loginStory}<section className="login-panel"><div className="login-card"><p className="app-eyebrow">User access</p><h2>Sign in to WYX</h2><div className="login-tabs"><button type="button" className={loginMode==="demo"?"active":""} onClick={()=>{setLoginMode("demo");setLoginRole("crc");setLoginPassword("");setLoginError("")}}>Demo</button><button type="button" className={loginMode==="working"?"active":""} onClick={()=>{setLoginMode("working");setLoginError("")}}>Working</button><button type="button" className={loginMode==="staff"?"active":""} onClick={()=>{setLoginMode("staff");setLoginRole("admin");setLoginPassword("");setLoginError("")}}>Staff</button></div>
+    {loginMode==="working"?<form onSubmit={workingSignIn}><p>Use the individual account issued to you after your study access request was approved.</p><label>Work email<input type="email" value={workingEmail} onChange={event=>setWorkingEmail(event.target.value)} autoComplete="username" required placeholder="name@company.com"/></label><label>Password<input type="password" value={workingPassword} onChange={event=>setWorkingPassword(event.target.value)} autoComplete="current-password" required placeholder="Enter your password"/></label><button type="submit">Secure sign in</button><span className="login-error" role="alert">{loginError}</span></form>:<form onSubmit={signIn}><p>{loginMode==="demo"?"CRC and CRA demonstration accounts share one credential. Demo changes stay in this browser only.":"WYX staff sign in with the company bootstrap credential. Administrators and PMs can approve working access requests."}</p><label>Account<select value={loginRole} onChange={event=>setLoginRole(event.target.value)}>{loginAccounts.filter(([id])=>loginMode==="demo"?id==="crc"||id==="cra":id!=="crc"&&id!=="cra").map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><label>Password<input type="password" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} autoComplete="current-password" required placeholder="Enter password"/></label><button type="submit" disabled={signingIn}>{signingIn?"Verifying…":"Secure sign in"}</button><span className="login-error" role="alert">{loginError}</span></form>}
+    {loginMode==="working"&&<div className="request-access"><button type="button" className="request-toggle" onClick={()=>setRequestOpen(open=>!open)}>{requestOpen?"− Hide request form":"+ Request access to a study"}</button>{requestOpen&&<form onSubmit={submitAccessRequest}><p>Send your name, work email and requested role to the WYX study team. An administrator or PM approves the study and site assignment.</p><label>Name<input value={requestName} onChange={event=>setRequestName(event.target.value)} required placeholder="Full name"/></label><label>Work email<input type="email" value={workingEmail} onChange={event=>setWorkingEmail(event.target.value)} required placeholder="name@company.com"/></label><label>Requested role<select value={requestRole} onChange={event=>setRequestRole(event.target.value)}>{loginAccounts.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><label>Message<textarea value={requestNote} onChange={event=>setRequestNote(event.target.value)} rows={3} placeholder="Study or site you are joining"/></label><button type="submit" disabled={requestBusy}>{requestBusy?"Sending…":"Send access request"}</button></form>}<span className="login-error" role="status">{requestMessage}</span></div>}
+    {(shareCode||shareMeta?.published)&&<div className="review-login-banner"><b>Shared review workspace</b><span>{reviewReady?"This browser now holds the published workspace. ":"A published workspace is available. "}Sign in with any mode to restore the published workspace into this browser.</span>{shareMessage&&<small>{shareMessage}</small>}{shareCode&&!reviewReady&&!shareBusy&&<button type="button" className="review-load-button" onClick={()=>void restoreWorkspace(shareCode)}>Load published workspace</button>}</div>}
+    <aside><b>Demo — CRC / CRA:</b> demo123<br/><b>Working:</b> individual credential issued after approval<br/><b>Staff — Admin / PM:</b> bootstrap credential issued to WYX staff<br/>Working accounts are assigned a role, studies and sites by an administrator or PM. The temporary password arrives by email and must be replaced at first sign-in. Demonstration sessions run in a browser-local sandbox and never reach the company workspace.</aside></div></section></main>;
   return <main className={`app-shell ${active==="etmf"||active==="edc"||Boolean(visibleDatabaseNavigation)?"etmf-shell":""} ${trial==="WYX"?"trial-wyx":""}`}>
     <input ref={protocolInputRef} className="hidden-file-input" type="file" accept="application/pdf" onChange={handleProtocolInput} />
     {pvContext&&contextPvCase&&<div className="pv-context-comment" style={{left:Math.min(pvContext.x,window.innerWidth-350),top:Math.min(pvContext.y,window.innerHeight-230)}} onClick={event=>event.stopPropagation()}><b>Comment or query · {contextPvCase.term}</b><small>{contextPvCase.subject} · AE #{contextPvCase.recordId} · {loginRole.toUpperCase()}</small><textarea autoFocus value={pvReviewDraft} onChange={event=>setPvReviewDraft(event.target.value)} placeholder="Enter review comment or query"/><div><button onClick={()=>setPvContext(null)}>Cancel</button><button className="submit-review" onClick={()=>addPvReviewComment(contextPvCase)}>Save Comment</button></div></div>}
@@ -885,6 +973,7 @@ setTrialAdminMessage(`${name} created from ${protocolMeta.fileName}. EDC was gen
           <p className="share-note">Demonstration only: one replaceable server-side snapshot, not a regulated record. Every signed-in device loads the published workspace automatically; document contents are fetched only when opened. Publishing again replaces the snapshot for all reviewers. Large libraries upload incrementally — click Publish again to continue.</p>
         </article>}
         {active==="iwrs"&&<article className="activity-card integrity-panel"><div className="card-head"><h2>Site supply integrity</h2><span>Append-only transactions</span></div><div className="integrity-actions">{[["ip","IP Accountability"],["lab","Laboratory Kits Log"],["reconciliation","Inventory Reconciliation"]].map(([id,label])=><button key={id} onClick={()=>{recordActivity({database:"IWRS",action:`Recorded ${label}`});setRecords(r=>({...r,[id]:(r[id]||0)+1}))}}><b>+ {label}</b><small>{records[id]||0} demo records</small></button>)}</div><p>Receipt, dispensing or assignment, use, return, quarantine, damage, loss and disposition remain separate attributable records.</p></article>}
+        {active==="overview"&&(loginRole==="admin"||loginRole==="pm")&&accessTier!=="demo"&&<AccessRequestsPanel role={loginRole} approverToken={approverToken} sessionToken={workingSessionToken} trials={trialCatalog}/>}
         {active==="overview"&&loginRole==="admin"&&<article className="activity-card website-editor" id="websiteEditor">
           <div className="card-head"><div><p className="app-eyebrow">Administrator only</p><h2>Website Content Editor</h2><p>Every field already contains the wording that is on the public website right now — you are editing the existing words in place, not writing a replacement. The boxes follow the lines on the page, so the layout and markup are never rewritten and a field left at its current wording is not stored at all.</p></div><span>{websiteContentRegistry.filter(entry=>{const lines=wcLines[entry.key];const original=wcSlots[entry.key]?.original??entry.original;return Boolean(lines)&&lines.join("\n")!==original.join("\n")}).length} of {websiteContentRegistry.length} fields edited</span></div>
           {websiteContentGroups.map(group=><section className="wc-group" key={group}><h3>{group}</h3><div className="wc-grid">{websiteContentRegistry.filter(entry=>entry.group===group).map(entry=>{

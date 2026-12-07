@@ -7,16 +7,19 @@
  *           sandbox. CRC keeps the four core demo databases plus the role-scoped
  *           query view over EDC; CRA additionally opens CTMS for PI/site database
  *           and SIV activation work.
- *   staff — company staff under the shared staff credential (admin, PM,
+ *   staff — company staff under the shared bootstrap credential (admin, PM,
  *           medical, DM, PV). Verified server-side against
  *           `platform-access.json`; the password never reaches the bundle.
+ *   working — individually approved accounts. Each account carries its own
+ *             role, study and site assignment and a server-issued session
+ *             token; first sign-in forces a password change.
  *
  * The demo sandbox works by transparently re-pointing `window.localStorage` at a
  * prefixed namespace, so every existing module continues to read and write
  * `wyx-*` keys without modification while the company workspace stays untouched.
  */
 
-export type AccessTier = "demo" | "staff";
+export type AccessTier = "demo" | "staff" | "working";
 
 export const DEMO_PASSWORD = "demo123";
 export const DEMO_ROLES = ["crc", "cra"] as const;
@@ -57,11 +60,15 @@ export function canManageEmailAccounts(role: string): boolean {
 }
 
 export function canAccessModule(tier: AccessTier | null, moduleId: string, role?: string): boolean {
-  if (tier === "demo") {
+  // Staff bootstrap sessions and working accounts whose role is a company role
+  // keep the full module set. Working CRC/CRA accounts follow the same module
+  // map as demonstration accounts so a role never gains another role's tools.
+  if (tier === "staff" || (tier === "working" && role && roleTier(role) === "staff")) return true;
+  if (tier === "demo" || tier === "working") {
     if ((DEMO_MODULE_IDS as readonly string[]).includes(moduleId)) return true;
     return role === "cra" && (DEMO_CRA_MODULE_IDS as readonly string[]).includes(moduleId);
   }
-  return true;
+  return false;
 }
 
 export const DEMO_SANDBOX_PREFIX = "wyxdemo::";
@@ -83,6 +90,12 @@ export type PlatformSession = {
   role: string;
   trial?: string;
   startedAt: string;
+  accountId?: string;
+  sessionToken?: string;
+  approverToken?: string;
+  accountTrials?: string[];
+  accountSites?: string[];
+  mustChangePassword?: boolean;
 };
 
 export function roleTier(role: string): AccessTier | null {
@@ -101,15 +114,31 @@ export function readPlatformSession(): PlatformSession | null {
     const raw = window.sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PlatformSession>;
-    if (!parsed || (parsed.tier !== "demo" && parsed.tier !== "staff")) return null;
+    if (!parsed || (parsed.tier !== "demo" && parsed.tier !== "staff" && parsed.tier !== "working")) return null;
     if (typeof parsed.role !== "string") return null;
     // A hand-edited session must not be able to promote a demo role to staff.
-    if (roleTier(parsed.role) !== parsed.tier) return null;
+    // Working sessions are the only exception: the server token, not the role,
+    // determines their authority and is re-verified on restore.
+    if (parsed.tier === "working") {
+      if (typeof parsed.sessionToken !== "string" || !parsed.sessionToken) return null;
+    } else if (roleTier(parsed.role) !== parsed.tier) {
+      return null;
+    }
     return {
       tier: parsed.tier,
       role: parsed.role,
       trial: typeof parsed.trial === "string" ? parsed.trial : undefined,
       startedAt: typeof parsed.startedAt === "string" ? parsed.startedAt : new Date().toISOString(),
+      accountId: typeof parsed.accountId === "string" ? parsed.accountId : undefined,
+      sessionToken: typeof parsed.sessionToken === "string" ? parsed.sessionToken : undefined,
+      approverToken: typeof parsed.approverToken === "string" ? parsed.approverToken : undefined,
+      accountTrials: Array.isArray(parsed.accountTrials)
+        ? parsed.accountTrials.filter((value): value is string => typeof value === "string")
+        : undefined,
+      accountSites: Array.isArray(parsed.accountSites)
+        ? parsed.accountSites.filter((value): value is string => typeof value === "string")
+        : undefined,
+      mustChangePassword: parsed.mustChangePassword === true,
     };
   } catch {
     return null;
@@ -124,6 +153,13 @@ export function writePlatformSession(session: PlatformSession): void {
     /* session storage may be unavailable in private mode — the caller still has
        the in-memory state for this page load. */
   }
+}
+
+/** Update only the supplied session fields, preserving working-account context. */
+export function updatePlatformSession(patch: Partial<PlatformSession>): void {
+  const session = readPlatformSession();
+  if (!session) return;
+  writePlatformSession({ ...session, ...patch });
 }
 
 export function clearPlatformSession(): void {
