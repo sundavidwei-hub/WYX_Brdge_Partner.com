@@ -595,3 +595,17 @@
 .ar-item.decided{display:grid;gap:3px;margin-top:6px;padding:10px 12px}
 .ar-item.decided b{font-size:10px;color:var(--appink)}
 @media(max-width:900px){.login-panel .login-card{padding:24px}.ar-fields{grid-template-columns:1fr}}
+
+.source-sync-card{margin-bottom:16px}
+.source-sync-card .card-head>div>p{margin:4px 0;color:var(--appmuted);font-size:10px;line-height:1.55;max-width:78ch}
+.source-sync-card .card-head>span{font-size:9px;background:#eef8f5;padding:6px 9px;color:#147184;font-weight:700;white-space:nowrap}
+.source-sync-body{display:grid;grid-template-columns:1.4fr .6fr;gap:18px;margin-top:16px;border-top:1px solid var(--appline);padding-top:14px}
+.source-sync-meta{display:grid;grid-template-columns:90px 1fr;gap:6px 12px;align-items:start;font-size:10px}
+.source-sync-meta b{color:var(--appmuted);font-size:9px}
+.source-sync-meta small{color:var(--appink);font-size:9px;line-height:1.5;word-break:break-word}
+.source-sync-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.source-sync-actions button{border:1px solid var(--appline);background:#fff;color:#147184;padding:9px 13px;font-size:9px;font-weight:700;cursor:pointer}
+.source-sync-actions button.source-sync-now{background:#147184;border-color:#147184;color:#fff}
+.source-sync-actions button:disabled{opacity:.55;cursor:wait}
+.source-sync-message{font-style:normal;font-size:9px;color:#147184;flex-basis:100%}
+@media(max-width:850px){.source-sync-body{grid-template-columns:1fr}}
