@@ -10,6 +10,7 @@ import {
   type Identity,
 } from "../../../../../lib/ctms/auth";
 import { ingestWebhook, runBatchSync, syncStatus } from "../../../../../lib/ctms/etl";
+import { buildEfficacy, efficacyColor, type EfficacyFilters } from "../../../../../lib/ctms/efficacy";
 
 /** CTMS REST foundation. Base path: /api/v1/ctms */
 export const dynamic = "force-dynamic";
@@ -465,6 +466,69 @@ function auditLog(request: Request): Response {
   return json({ total: Number(total.n), page, page_size: pageSize, entries: rows });
 }
 
+function efficacy(request: Request, identity: Identity, mode: "swimming" | "waterfall", pathTrialId?: string): Response {
+  const url = new URL(request.url);
+  const trialId = pathTrialId || url.searchParams.get("trial_id") || url.searchParams.get("trialId") || "";
+  if (!trialId) throw new HttpError(400, "trial_id is required");
+  if (!one("SELECT trial_id FROM trial WHERE trial_id=?", trialId)) throw new HttpError(404, "Trial not found");
+
+  // CTA trial access derives from per-request assigned sites, never from JWT
+  // claims (spec §3). This also bridges the platform trial catalog, whose IDs
+  // differ from the CTMS backend trial IDs.
+  const scope = assignedSites(identity);
+  const scopeTrials = scope.length
+    ? (all(`SELECT DISTINCT trial_id FROM site WHERE site_id IN (${scope.map(() => "?").join(",")})`, ...scope) as { trial_id: string }[]).map((r) => r.trial_id)
+    : [];
+  if (
+    identity.role === "CTA" &&
+    !identity.trialIds.includes(trialId) &&
+    !scopeTrials.includes(trialId)
+  ) {
+    throw new HttpError(403, "Trial not permitted");
+  }
+
+  if (!scope.length) return json(buildEfficacy(
+    { trialId, allowedSites: [], includeUnassessable: boolParam(url.searchParams.get("include_unassessable"), false) },
+    mode,
+  ));
+
+  const siteId = url.searchParams.get("site_id");
+  if (siteId && !scope.includes(siteId)) throw new HttpError(403, "Site not assigned to caller");
+  const craId = url.searchParams.get("cra_id");
+  const filters: EfficacyFilters = {
+    trialId,
+    allowedSites: scope,
+    startDate: url.searchParams.get("start_date") || undefined,
+    endDate: url.searchParams.get("end_date") || undefined,
+    siteId: siteId || undefined,
+    craId: craId || undefined,
+    arm: url.searchParams.get("arm") || undefined,
+    includeUnassessable: boolParam(
+      mode === "waterfall"
+        ? url.searchParams.get("include_not_evaluable") ?? url.searchParams.get("include_unassessable")
+        : url.searchParams.get("include_unassessable"),
+      mode === "waterfall",
+    ),
+  };
+  const result = buildEfficacy(filters, mode);
+  const colorKey = mode === "waterfall" ? "bar_color" : "response_type_color";
+  return json({
+    ...result,
+    subjects: result.subjects.map((subject) => ({
+      ...subject,
+      [colorKey]: efficacyColor(subject.best_response),
+      ...(mode === "swimming"
+        ? { bar_start_months: 0, bar_end_months: subject.duration_on_treatment_months, endpoint_marker: subject.endpoint_marker }
+        : { pct_change: subject.best_pct_change, dor_months: subject.dor_months }),
+    })),
+  });
+}
+
+function boolParam(value: string | null, fallback: boolean): boolean {
+  if (value === null) return fallback;
+  return value === "1" || value.toLowerCase() === "true";
+}
+
 async function dispatch(method: string, parts: string[], request: Request): Promise<Response> {
   const head = parts[0] || "";
   if (head === "auth" && parts[1] === "token" && method === "POST") {
@@ -494,6 +558,11 @@ async function dispatch(method: string, parts: string[], request: Request): Prom
   if (!allowed) throw new HttpError(404, "Unknown CTMS endpoint");
   const identity = verifyAccess(request, allowed);
 
+  if (head === "trials" && parts[2] === "efficacy" && parts[1] && method === "GET") {
+    if (parts[3] === "swimming-plot") return efficacy(request, identity, "swimming", parts[1]);
+    if (parts[3] === "waterfall-plot") return efficacy(request, identity, "waterfall", parts[1]);
+    throw new HttpError(404, "Unknown efficacy endpoint");
+  }
   if (head === "trials" && method === "GET") return trials(identity);
   if (head === "enrollment-tree" && method === "GET") return enrollmentTree(request, identity);
   if (head === "cras" && parts[2] === "performance" && method === "GET") return craPerformance(request, parts[1] || "");

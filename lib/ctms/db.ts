@@ -107,6 +107,39 @@ CREATE TABLE IF NOT EXISTS audit_log (
   signed_by    TEXT,
   timestamp    TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE TABLE IF NOT EXISTS tumor_assessment (
+  assessment_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_key       VARCHAR(100) NOT NULL,
+  site_id           VARCHAR(50) NOT NULL,
+  visit             VARCHAR(100) NOT NULL,
+  assessment_date   TEXT NOT NULL,
+  overall_response  TEXT CHECK (overall_response IN ('CR','PR','SD','PD','NE')),
+  sod_target_mm     REAL,
+  sod_baseline_mm   REAL,
+  new_lesions       INTEGER DEFAULT 0,
+  confirmed         INTEGER DEFAULT 1,
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tumor_assessment_subject_idx ON tumor_assessment(subject_key, assessment_date);
+CREATE TABLE IF NOT EXISTS efficacy_subject (
+  subject_key          VARCHAR(100) PRIMARY KEY,
+  site_id              VARCHAR(50) NOT NULL,
+  enrollment_date      TEXT,
+  arm                  VARCHAR(50),
+  first_dose_date      TEXT,
+  treatment_end_date   TEXT,
+  death_date           TEXT,
+  follow_up_end_date   TEXT,
+  status_at_cutoff     TEXT CHECK (status_at_cutoff IN ('ongoing','pd','death','withdrawal','lost_to_followup')),
+  edc_last_modified    TEXT NOT NULL,
+  synced_at            TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS data_cutoff (
+  trial_id    VARCHAR(50) PRIMARY KEY,
+  cutoff_date TEXT NOT NULL,
+  set_by      VARCHAR(100) NOT NULL,
+  set_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 `;
 
 function dateDaysAgo(days: number): string {
@@ -190,6 +223,163 @@ function seed(db: DatabaseSync): void {
   db.prepare(
     "INSERT INTO sync_log (sync_type,started_at,completed_at,records_processed,records_failed,status,error_detail) VALUES ('BATCH',?,?,72,0,'SUCCESS',NULL)",
   ).run(stampDaysAgo(2.2), stampDaysAgo(2));
+
+  seedEfficacy(db);
+}
+
+/** Deterministic synthetic tumor-assessment data. No patient data. */
+function seedEfficacy(db: DatabaseSync): void {
+  const cutoff = "2026-12-01";
+  db.prepare("INSERT INTO data_cutoff (trial_id,cutoff_date,set_by) VALUES (?,?,?)").run(
+    "TRIAL-001",
+    cutoff,
+    "system",
+  );
+
+  const insertSubject = db.prepare(
+    `INSERT INTO efficacy_subject
+      (subject_key,site_id,enrollment_date,arm,first_dose_date,treatment_end_date,death_date,follow_up_end_date,status_at_cutoff,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  );
+  const insertAssessment = db.prepare(
+    `INSERT INTO tumor_assessment
+      (subject_key,site_id,visit,assessment_date,overall_response,sod_target_mm,sod_baseline_mm,new_lesions,confirmed,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  );
+
+  // 87 synthetic subjects: 3 CR, 29 PR, 38 SD, 12 PD, 5 not evaluable.
+  // ORR = (3+29)/82 = 39.0%, matching the specification example.
+  const responseOf = (i: number) =>
+    i < 3 ? "CR" : i < 32 ? "PR" : i < 70 ? "SD" : i < 82 ? "PD" : "NE";
+  const siteIds = ["SITE-003", "SITE-004", "SITE-005", "SITE-006"];
+  const arms = ["Treatment_A", "Treatment_B"];
+  const visits = ["Cycle 3 Scan", "Cycle 6 Scan", "Cycle 9 Scan", "Cycle 12 Scan"];
+  const dayMs = 86_400_000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const cutoffMs = Date.parse(`${cutoff}T00:00:00Z`);
+
+  for (let i = 0; i < 87; i += 1) {
+    const siteId = siteIds[i % siteIds.length]!;
+    const subjectKey = `SUBJ-${siteId.slice(-3)}-${String(i + 1).padStart(4, "0")}`;
+    const arm = arms[i % arms.length]!;
+    const enrollmentMs = cutoffMs - (90 + ((i * 17) % 430)) * dayMs;
+    const firstDoseMs = enrollmentMs + 2 * dayMs;
+    const baselineSod = Math.round((60 + ((i * 13) % 70) + 4.3) * 10) / 10;
+    const response = responseOf(i);
+
+    // Screening assessment (baseline, not assessable).
+    insertAssessment.run(
+      subjectKey,
+      siteId,
+      "Screening",
+      iso(enrollmentMs - 5 * dayMs),
+      "NE",
+      baselineSod,
+      baselineSod,
+      0,
+      1,
+      stampDaysAgo(3),
+    );
+
+    if (response !== "NE") {
+      const pct =
+        response === "CR"
+          ? -100
+          : response === "PR"
+            ? -31 - (i % 14)
+            : response === "SD"
+              ? -25 + (i % 9) * 5
+              : 21 + (i % 8) * 5;
+      const wantedScans = 2 + (i % 3);
+      let scanCount = 0;
+      for (let scan = 0; scan < wantedScans; scan += 1) {
+        if (firstDoseMs + (scan + 1) * 63 * dayMs <= cutoffMs) scanCount += 1;
+      }
+      scanCount = Math.max(1, scanCount);
+      for (let scan = 0; scan < scanCount; scan += 1) {
+        const scanMs = firstDoseMs + (scan + 1) * 63 * dayMs;
+        const fraction = (scan + 1) / scanCount;
+        const runningPct = pct * fraction;
+        const sod = Math.max(0, Math.round(baselineSod * (1 + runningPct / 100) * 10) / 10);
+        const visitResponse =
+          scan === scanCount - 1
+            ? response
+            : runningPct <= -30
+              ? "PR"
+              : runningPct >= 20
+                ? "PD"
+                : "SD";
+        insertAssessment.run(
+          subjectKey,
+          siteId,
+          visits[scan] || `Scan ${scan + 1}`,
+          iso(scanMs),
+          visitResponse,
+          sod,
+          baselineSod,
+          response === "PD" && scan === scanCount - 1 ? 1 : 0,
+          1,
+          stampDaysAgo(3),
+        );
+      }
+    }
+
+    // Late progression among responders: best overall response stays CR/PR
+    // (RECIST), but a PD event makes DOR/PFS estimable under Kaplan-Meier.
+    let progressionMs: number | null = null;
+    if ((response === "CR" || response === "PR") && i % 2 === 0) {
+      const candidate = firstDoseMs + (180 + (i % 5) * 40) * dayMs;
+      if (candidate < cutoffMs) {
+        progressionMs = candidate;
+        insertAssessment.run(
+          subjectKey,
+          siteId,
+          "Progression Visit",
+          iso(candidate),
+          "PD",
+          Math.round(baselineSod * 1.3 * 10) / 10,
+          baselineSod,
+          1,
+          1,
+          stampDaysAgo(3),
+        );
+      }
+    }
+    if (response === "PD") progressionMs = Math.min(cutoffMs - 20 * dayMs, firstDoseMs + 300 * dayMs);
+
+    // Death events (any-cause) for OS. Keep within the observation window.
+    const died = i % 13 === 0 || (response === "PD" && i % 4 === 0);
+    const deathMs = died
+      ? Math.min(cutoffMs - 10 * dayMs, firstDoseMs + (progressionMs ? 420 : 360) * dayMs)
+      : null;
+
+    // Some SD subjects stop treatment before 12 weeks, so CBR stays realistic.
+    const shortTreatment = response === "SD" && i % 3 === 0;
+    const withdrawalMs = i % 6 === 0 ? cutoffMs - 30 * dayMs : null;
+    const endMs =
+      deathMs ||
+      progressionMs ||
+      (shortTreatment ? Math.min(cutoffMs - 5 * dayMs, firstDoseMs + 70 * dayMs) : withdrawalMs);
+    const status = deathMs
+      ? "death"
+      : progressionMs
+        ? "pd"
+        : shortTreatment || withdrawalMs
+          ? "withdrawal"
+          : "ongoing";
+    insertSubject.run(
+      subjectKey,
+      siteId,
+      iso(enrollmentMs),
+      arm,
+      iso(firstDoseMs),
+      endMs ? iso(endMs) : null,
+      deathMs ? iso(deathMs) : null,
+      deathMs ? iso(deathMs) : cutoff,
+      status,
+      stampDaysAgo(3),
+    );
+  }
 }
 
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
@@ -247,6 +437,19 @@ export function getDb(): DatabaseSync {
     db.exec("BEGIN");
     try {
       seed(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  // Efficacy tables may be added to an existing database. Seed them once by
+  // checking the data_cutoff marker rather than the trial count.
+  const cutoffCount = db.prepare("SELECT COUNT(*) AS n FROM data_cutoff").get() as { n: number };
+  if (cutoffCount.n === 0) {
+    db.exec("BEGIN");
+    try {
+      seedEfficacy(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

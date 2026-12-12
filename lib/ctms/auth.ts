@@ -159,6 +159,18 @@ export function exchangePlatformToken(body: Record<string, unknown>): {
   role: CtmsRole;
   trialIds: string[];
 } {
+  // Demo sessions have no server credential. Issue a read-only CTA token with
+  // the fixed demo CRA scope so sales demonstrations can view synthetic data.
+  // Only the CTA role is available through this path — never ADMIN or PM.
+  if (body.demo === true) {
+    const role: CtmsRole = "CTA";
+    const trials = Array.isArray(body.trials) ? body.trials.map(String) : [];
+    const trialIds = trials.length
+      ? trials
+      : (all("SELECT trial_id FROM trial") as { trial_id: string }[]).map((r) => r.trial_id);
+    const identity: Identity = { sub: "CRA-012", role, trialIds };
+    return { ...issueTokens(identity), role, trialIds };
+  }
   let claims: Record<string, unknown>;
   if (typeof body.approverToken === "string") {
     claims = decodePlatformPayload(body.approverToken, "appr.");

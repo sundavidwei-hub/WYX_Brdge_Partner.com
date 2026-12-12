@@ -609,3 +609,56 @@
 .source-sync-actions button:disabled{opacity:.55;cursor:wait}
 .source-sync-message{font-style:normal;font-size:9px;color:#147184;flex-basis:100%}
 @media(max-width:850px){.source-sync-body{grid-template-columns:1fr}}
+
+/* Oncology efficacy visualization module */
+.efficacy-workpage{padding:0}
+.efficacy-panel .card-head>div>p{margin:5px 0;color:var(--appmuted);font-size:10px;line-height:1.55;max-width:88ch}
+.efficacy-panel .card-head>span{font-size:9px;background:#eef8f5;padding:6px 9px;color:#147184;font-weight:700;white-space:nowrap}
+.efficacy-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:16px 0;border-top:1px solid var(--appline);border-bottom:1px solid var(--appline);padding:14px 0}
+.efficacy-controls label{display:flex;flex-direction:column;gap:4px;font-size:9px;color:var(--appmuted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.efficacy-controls select,.efficacy-controls input[type=date]{border:1px solid var(--appline);background:#fff;color:var(--appink);padding:7px 9px;font-size:10px;min-width:120px}
+.efficacy-controls label.efficacy-check{flex-direction:row;align-items:center;text-transform:none;letter-spacing:0;font-size:10px;color:var(--appink);gap:6px}
+.efficacy-controls label.efficacy-check input{accent-color:#147184}
+.efficacy-controls>button{border:1px solid #147184;background:#147184;color:#fff;padding:9px 13px;font-size:9px;font-weight:700;cursor:pointer}
+.efficacy-controls>button:disabled{opacity:.55;cursor:wait}
+.efficacy-error{border-left:3px solid #c0392b;background:#fff4f2;color:#922b21;padding:10px 12px;font-size:10px;margin:10px 0}
+.efficacy-kpi{display:grid;grid-template-columns:1.4fr repeat(6,1fr);gap:1px;background:var(--appline);border:1px solid var(--appline);margin:14px 0}
+.efficacy-kpi>div{background:#fff;padding:12px 10px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.efficacy-kpi>div:first-child{background:#f4f8fa}
+.efficacy-kpi b{font-size:9px;color:#147184;letter-spacing:.06em}
+.efficacy-kpi strong{font-size:17px;color:var(--appink);font-weight:700}
+.efficacy-kpi span{font-size:9px;color:var(--appmuted);text-transform:uppercase;letter-spacing:.04em}
+.efficacy-kpi small{font-size:9px;color:var(--appmuted);line-height:1.4;word-break:break-word}
+.efficacy-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0}
+.efficacy-legend span{display:inline-flex;align-items:center;gap:6px;font-size:9px;color:var(--appmuted)}
+.efficacy-legend i{width:12px;height:12px;display:inline-block;border:1px solid #ccd4dc}
+.efficacy-chart-scroll{width:100%;overflow-x:auto;border:1px solid var(--appline);background:#fff}
+.efficacy-swim-scroll{max-height:520px;overflow-y:auto}
+.efficacy-svg{display:block;width:100%;height:auto}
+.efficacy-svg.swimming{min-width:900px}
+.efficacy-axis-label{fill:#6b7a89;font-size:10px}
+.efficacy-axis-title{fill:#8a97a5;font-size:11px;font-weight:700}
+.efficacy-threshold-label{fill:#147184;font-size:10px;font-weight:700}
+.efficacy-subject-label{fill:#5b6975;font-size:9px}
+.efficacy-endpoint-label{fill:#147184;font-size:12px}
+.efficacy-bar-group{cursor:pointer}
+.efficacy-bar-group:hover rect{stroke:#0d6b7d;stroke-width:1.5}
+.efficacy-footnote{font-size:9px;color:var(--appmuted);line-height:1.6;margin:12px 0 2px}
+.efficacy-empty{padding:24px;text-align:center;color:var(--appmuted);font-size:11px;border:1px dashed var(--appline)}
+.efficacy-tooltip{position:fixed;z-index:60;pointer-events:none;background:#12242e;color:#fff;padding:9px 11px;display:flex;flex-direction:column;gap:3px;font-size:9px;box-shadow:0 6px 20px rgba(0,0,0,.22);max-width:260px}
+.efficacy-tooltip b{font-size:10px}
+.efficacy-tooltip small{color:#9fb3bd;margin-top:3px}
+.efficacy-drilldown-backdrop{position:fixed;inset:0;z-index:70;background:rgba(10,20,26,.5);display:grid;place-items:center;padding:30px}
+.efficacy-drilldown{background:#fff;width:min(920px,96vw);max-height:90vh;overflow:auto;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+.efficacy-drilldown .card-head button{border:1px solid var(--appline);background:#fff;padding:8px 14px;font-size:9px;font-weight:700;cursor:pointer}
+.efficacy-detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--appline);border:1px solid var(--appline);margin:16px 0}
+.efficacy-detail-grid p{background:#fff;margin:0;padding:10px;display:flex;flex-direction:column;gap:4px}
+.efficacy-detail-grid b{font-size:8px;color:var(--appmuted);text-transform:uppercase}
+.efficacy-detail-grid span{font-size:10px;color:var(--appink)}
+.efficacy-drilldown h3{font-size:11px;margin:16px 0 8px;color:var(--appink)}
+.efficacy-timeline{border-top:1px solid var(--appline)}
+.efficacy-timeline-row{display:grid;grid-template-columns:100px 1.2fr 1fr 1fr 1fr;gap:8px;padding:9px 4px;border-bottom:1px solid var(--appline);font-size:9px;color:var(--appmuted);align-items:center}
+.efficacy-timeline-row b{color:var(--appink)}
+.efficacy-timeline-row strong{color:#147184}
+@media(max-width:1100px){.efficacy-kpi{grid-template-columns:repeat(3,1fr)}.efficacy-detail-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.efficacy-kpi{grid-template-columns:repeat(2,1fr)}.efficacy-timeline-row{grid-template-columns:1fr 1fr}}

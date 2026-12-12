@@ -16,8 +16,36 @@ export type EdcSubject = {
   lastModified: string;
 };
 
+export type EdcTumorAssessment = {
+  subjectKey: string;
+  siteId: string;
+  visit: string;
+  assessmentDate: string;
+  overallResponse: string;
+  sodTargetMm: number | null;
+  sodBaselineMm: number | null;
+  newLesions?: number;
+  confirmed?: number;
+  lastModified: string;
+};
+
+export type EdcEfficacySubject = {
+  subjectKey: string;
+  siteId: string;
+  enrollmentDate: string | null;
+  arm: string | null;
+  firstDoseDate: string | null;
+  treatmentEndDate: string | null;
+  deathDate: string | null;
+  followUpEndDate: string | null;
+  statusAtCutoff: string;
+  lastModified: string;
+};
+
 export interface EdcConnector {
   fetchIncremental(since: string): Promise<EdcSubject[]>;
+  fetchTumorAssessments(since: string): Promise<EdcTumorAssessment[]>;
+  fetchEfficacySubjects(since: string): Promise<EdcEfficacySubject[]>;
   verifyWebhook(headers: Headers, body: string): boolean;
 }
 
@@ -53,6 +81,17 @@ export const syntheticRaveConnector: EdcConnector = {
       },
     ];
     return rows.filter((row) => row.lastModified > since);
+  },
+
+  // The synthetic Rave adapter returns no new tumor assessments by itself:
+  // the seeded efficacy cohort is the EDC snapshot. Real adapters (Veeva,
+  // InForm) implement these methods against their scan-visit endpoints.
+  async fetchTumorAssessments() {
+    return [] as EdcTumorAssessment[];
+  },
+
+  async fetchEfficacySubjects() {
+    return [] as EdcEfficacySubject[];
   },
 
   verifyWebhook(headers: Headers, body: string) {
@@ -134,6 +173,109 @@ function upsertSubject(subject: EdcSubject): UpsertResult {
   return { processed: true, anomaly };
 }
 
+const EDC_RESPONSES = new Set(["CR", "PR", "SD", "PD", "NE"]);
+
+function upsertTumorAssessment(item: EdcTumorAssessment): UpsertResult {
+  if (!item.subjectKey || !item.siteId || !item.assessmentDate || !item.lastModified) {
+    return { processed: false, anomaly: "tumor assessment missing required fields" };
+  }
+  const response = EDC_RESPONSES.has(item.overallResponse) ? item.overallResponse : null;
+  if (!response) {
+    return { processed: false, anomaly: `unknown response ${item.overallResponse} for ${item.subjectKey}` };
+  }
+  // Idempotency: (subject_key, visit) with edc_last_modified — newer wins.
+  const stored = one(
+    "SELECT edc_last_modified FROM tumor_assessment WHERE subject_key=? AND visit=?",
+    item.subjectKey,
+    item.visit,
+  ) as { edc_last_modified: string } | undefined;
+  if (stored && stored.edc_last_modified >= item.lastModified) {
+    return { processed: false, anomaly: null };
+  }
+  const sod = item.sodTargetMm !== null && Number.isFinite(item.sodTargetMm) ? item.sodTargetMm : null;
+  const baseline = item.sodBaselineMm !== null && Number.isFinite(item.sodBaselineMm) ? item.sodBaselineMm : null;
+  if (response !== "NE" && (sod === null || sod <= 0)) {
+    return { processed: false, anomaly: `non-positive or missing SOD for ${item.subjectKey}` };
+  }
+  const values = [
+    item.subjectKey,
+    item.siteId,
+    item.visit,
+    item.assessmentDate,
+    response,
+    sod,
+    baseline,
+    item.newLesions ?? 0,
+    item.confirmed ?? 1,
+    item.lastModified,
+  ];
+  if (stored) {
+    run(
+      `UPDATE tumor_assessment SET site_id=?,visit=?,assessment_date=?,overall_response=?,sod_target_mm=?,
+       sod_baseline_mm=?,new_lesions=?,confirmed=?,edc_last_modified=? WHERE subject_key=? AND visit=?`,
+      ...values,
+      item.subjectKey,
+      item.visit,
+    );
+  } else {
+    run(
+      `INSERT INTO tumor_assessment
+        (subject_key,site_id,visit,assessment_date,overall_response,sod_target_mm,sod_baseline_mm,new_lesions,confirmed,edc_last_modified)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      ...values,
+    );
+  }
+  return { processed: true, anomaly: null };
+}
+
+const CUTOFF_STATUSES = new Set(["ongoing", "pd", "death", "withdrawal", "lost_to_followup"]);
+
+function upsertEfficacySubject(item: EdcEfficacySubject): UpsertResult {
+  if (!item.subjectKey || !item.siteId || !item.lastModified) {
+    return { processed: false, anomaly: "efficacy subject missing required fields" };
+  }
+  const status = CUTOFF_STATUSES.has(item.statusAtCutoff) ? item.statusAtCutoff : null;
+  if (!status) {
+    return { processed: false, anomaly: `unknown cutoff status ${item.statusAtCutoff} for ${item.subjectKey}` };
+  }
+  const stored = one(
+    "SELECT edc_last_modified FROM efficacy_subject WHERE subject_key=?",
+    item.subjectKey,
+  ) as { edc_last_modified: string } | undefined;
+  if (stored && stored.edc_last_modified >= item.lastModified) {
+    return { processed: false, anomaly: null };
+  }
+  const values = [
+    item.siteId,
+    item.enrollmentDate,
+    item.arm,
+    item.firstDoseDate,
+    item.treatmentEndDate,
+    item.deathDate,
+    item.followUpEndDate,
+    status,
+    item.lastModified,
+  ];
+  if (stored) {
+    run(
+      `UPDATE efficacy_subject SET site_id=?,enrollment_date=?,arm=?,first_dose_date=?,treatment_end_date=?,
+       death_date=?,follow_up_end_date=?,status_at_cutoff=?,edc_last_modified=?,
+       synced_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE subject_key=?`,
+      ...values,
+      item.subjectKey,
+    );
+  } else {
+    run(
+      `INSERT INTO efficacy_subject
+        (subject_key,site_id,enrollment_date,arm,first_dose_date,treatment_end_date,death_date,follow_up_end_date,status_at_cutoff,edc_last_modified)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      item.subjectKey,
+      ...values,
+    );
+  }
+  return { processed: true, anomaly: null };
+}
+
 export function writeSnapshots(): void {
   const today = new Date().toISOString().slice(0, 10);
   const sites = all("SELECT site_id,planned_enrollment FROM site") as {
@@ -200,6 +342,18 @@ export async function runBatchSync(
       if (result.anomaly) anomalies.push(result.anomaly);
       if (!result.processed && result.anomaly) failed += 1;
     }
+    const assessments = await connector.fetchTumorAssessments(since);
+    for (const assessment of assessments) {
+      const result = upsertTumorAssessment(assessment);
+      if (result.processed) processed += 1;
+      if (result.anomaly) anomalies.push(result.anomaly);
+    }
+    const efficacySubjects = await connector.fetchEfficacySubjects(since);
+    for (const item of efficacySubjects) {
+      const result = upsertEfficacySubject(item);
+      if (result.processed) processed += 1;
+      if (result.anomaly) anomalies.push(result.anomaly);
+    }
     writeSnapshots();
     finishSync(id, processed, failed, anomalies);
   } catch (error) {
@@ -228,15 +382,58 @@ export function ingestWebhook(
     throw new HttpError(400, "Malformed webhook body");
   }
   const payload = parsed as Record<string, unknown>;
+  const rawAssessments = Array.isArray(payload.tumorAssessments) ? payload.tumorAssessments : [];
+  const rawEfficacySubjects = Array.isArray(payload.efficacySubjects) ? payload.efficacySubjects : [];
+  const hasEfficacyOnly = !Array.isArray(payload.subjects) && (rawAssessments.length > 0 || rawEfficacySubjects.length > 0);
   const rawRows = Array.isArray(payload.subjects)
     ? payload.subjects
     : Array.isArray(parsed)
       ? parsed
-      : [payload];
+      : hasEfficacyOnly
+        ? []
+        : [payload];
   const id = startSync("WEBHOOK");
   let processed = 0;
   let failed = 0;
   const anomalies: string[] = [];
+  for (const entry of rawEfficacySubjects) {
+    const item = entry as Record<string, unknown>;
+    const result = upsertEfficacySubject({
+      subjectKey: String(item.subjectKey ?? item.subject_key ?? ""),
+      siteId: String(item.siteId ?? item.site_id ?? ""),
+      enrollmentDate: item.enrollmentDate ? String(item.enrollmentDate) : null,
+      arm: item.arm ? String(item.arm) : null,
+      firstDoseDate: item.firstDoseDate ? String(item.firstDoseDate) : null,
+      treatmentEndDate: item.treatmentEndDate ? String(item.treatmentEndDate) : null,
+      deathDate: item.deathDate ? String(item.deathDate) : null,
+      followUpEndDate: item.followUpEndDate ? String(item.followUpEndDate) : null,
+      statusAtCutoff: String(item.statusAtCutoff ?? "ongoing"),
+      lastModified: String(item.lastModified ?? new Date().toISOString()),
+    });
+    if (result.processed) processed += 1;
+    if (result.anomaly) anomalies.push(result.anomaly);
+    if (!result.processed && result.anomaly) failed += 1;
+  }
+  for (const entry of rawAssessments) {
+    const item = entry as Record<string, unknown>;
+    const sodTarget = item.sodTargetMm ?? item.sod_target_mm;
+    const sodBaseline = item.sodBaselineMm ?? item.sod_baseline_mm;
+    const result = upsertTumorAssessment({
+      subjectKey: String(item.subjectKey ?? item.subject_key ?? ""),
+      siteId: String(item.siteId ?? item.site_id ?? ""),
+      visit: String(item.visit ?? ""),
+      assessmentDate: String(item.assessmentDate ?? item.assessment_date ?? ""),
+      overallResponse: String(item.overallResponse ?? item.overall_response ?? "NE"),
+      sodTargetMm: sodTarget === null || sodTarget === undefined || !Number.isFinite(Number(sodTarget)) ? null : Number(sodTarget),
+      sodBaselineMm: sodBaseline === null || sodBaseline === undefined || !Number.isFinite(Number(sodBaseline)) ? null : Number(sodBaseline),
+      newLesions: Number(item.newLesions ?? 0),
+      confirmed: item.confirmed === false ? 0 : 1,
+      lastModified: String(item.lastModified ?? new Date().toISOString()),
+    });
+    if (result.processed) processed += 1;
+    if (result.anomaly) anomalies.push(result.anomaly);
+    if (!result.processed && result.anomaly) failed += 1;
+  }
   for (const entry of rawRows) {
     const item = entry as Record<string, unknown>;
     const subject: EdcSubject = {
