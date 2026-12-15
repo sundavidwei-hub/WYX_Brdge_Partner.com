@@ -21,19 +21,36 @@
   <style>
     .platform-home-link{border:0;background:transparent;color:#fff;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;padding:0}.platform-home-link:hover .appbar-title strong{color:var(--aqua)}.top-picker-label{display:none;gap:2px}.top-picker-label small{font-size:7px;letter-spacing:.12em;text-transform:uppercase;color:#91aeb2}.top-picker-label .trial-picker{display:block}.app-nav:empty{min-height:100%}@media(max-width:900px){.app-nav:empty{display:none}.app-body.active{grid-template-columns:1fr}.appbar{height:auto;min-height:72px;flex-wrap:wrap;padding:10px 16px}.appbar-right{flex-wrap:wrap}.trial-picker{max-width:150px}}
   </style>
+  <style>
+    [hidden]{display:none!important}
+    body:not([data-site-page="top"]) .nav{position:sticky;background:var(--navy);border-bottom:1px solid #ffffff20}
+    .nav nav a{position:relative;white-space:nowrap}
+    .nav nav a.active{color:var(--aqua)}
+    .nav nav a.active:after{content:"";position:absolute;left:0;right:0;bottom:-8px;height:1px;background:var(--aqua)}
+    .site-page{width:100%}
+    .site-page.is-active{animation:wyx-page-in .24s ease-out}
+    @keyframes wyx-page-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    @media(max-width:900px){.nav nav{display:flex;gap:16px;font-size:10px}}
+    @media(max-width:560px){.nav nav{gap:10px;font-size:9px}.nav nav a.active:after{bottom:-6px}}
+  </style>
 </head>
-<body>
+<body data-site-page="top">
   <header class="nav">
     <a class="brand" href="#top"><span class="mark">W</span><span><strong>WYX</strong><small>BRIDGE PARTNERS</small></span></a>
-    <nav><a href="#services">Services</a><a href="#platform">Technology</a><a href="#contact">Contact</a></nav>
+    <nav aria-label="Site pages"><a href="#top" data-site-page-link="top" hidden>Main</a><a href="#services" data-site-page-link="services">Services</a><a href="#platform" data-site-page-link="platform">Technology</a><a href="#contact" data-site-page-link="contact">Contact</a></nav>
     <button class="cta" id="langToggle" style="background:none;color:inherit;border-width:0 0 1px;cursor:pointer">中文</button>
   </header>
   <main>
+    <div class="site-page is-active" data-site-page="top">
     <section class="hero" id="top">
       <div class="hero-grid"><div><p class="eyebrow">WYX Bridge Partners</p><h1 data-wyx="heroTitle">From great science<br><em>to market value</em></h1><p class="lead" data-wyx="heroLead">WYX bridges the value gap between biotechnology innovation and capital markets. We integrate clinical development strategy, global regulatory expertise, operational execution, and investor insight—helping sponsors advance assets and helping investors identify their true potential.</p><div class="actions"><a class="button" href="/platform?v=20261207">WYX One Platform</a></div></div><div class="value-bridge" aria-label="WYX value bridge"><div class="bridge-step"><small>01 · Scientific promise</small><strong>Discover the potential</strong><span>Asset positioning and development opportunity</span></div><div class="bridge-step"><small>02 · Clinical & regulatory execution</small><strong>Build credible evidence</strong><span>Strategy, trials, quality, and global pathways</span></div><div class="bridge-step final"><small>03 · Capital confidence</small><strong>Realize the value</strong><span>Due diligence, IPO readiness, and investment narrative</span></div></div></div>
       <div class="trust"><span>Built for global development</span><b>FDA</b><b>CDE</b><b>ICH-GCP</b><b>US · China · Europe</b></div>
     </section>
-    <section class="section bridge" id="services"><p class="eyebrow">Our core services</p><h2 data-wyx="strategyTitle">Strategy and execution<br>that create asset value.</h2><p>WYX serves biotechnology sponsors and investors across the full clinical and capital journey—from Pre-IND strategy through NDA/BLA, financing, IPO, and strategic transactions.</p><div class="service-grid"><article><b>01 · SPONSORS</b><h3 data-wyx="svc1">Clinical development strategy</h3><p>Global development planning, Phase I–III trial design, RP2D and exposure-response strategy, protocol optimization, and product-development roadmaps.</p></article><article><b>02 · REGULATORY</b><h3 data-wyx="svc2">Global regulatory pathways</h3><p>FDA, CDE, and EMA strategy; Pre-IND through NDA/BLA planning; breakthrough and expedited pathways; and high-value agency interactions.</p></article><article><b>03 · OPERATIONS</b><h3 data-wyx="svc3">Execution and oversight</h3><p>Clinical operations, CRO and vendor governance, startup and enrollment acceleration, TMF/ISF quality, inspection readiness, and trial rescue.</p></article><article><b>04 · INVESTORS</b><h3 data-wyx="svc4">Asset diligence and capital support</h3><p>Scientific and clinical due diligence, regulatory risk assessment, pipeline evaluation, IPO data-room readiness, roadshow materials, and investment narrative.</p></article></div><div class="audiences"><article><p class="eyebrow">Flexible engagement</p><h3 data-wyx="engagementTitle">FFS, embedded FTE, or milestone-based partnership.</h3><p>Choose targeted project support, an expert extension of your internal team, or success-aligned work around critical development milestones.</p></article><article><p class="eyebrow">US–China advantage</p><h3 data-wyx="chinaTitle">Experience across the United States and China.</h3><p>WYX combines global registration experience with practical knowledge of US and China regulatory, clinical, and commercial environments.</p></article></div></section>
+    </div>
+    <div class="site-page" data-site-page="services" hidden>
+    <section class="section bridge" id="services"><p class="eyebrow">Our core services</p><h2 data-wyx="strategyTitle">Strategy and execution<br>that create asset value.</h2><p>WYX serves biotechnology sponsors and investors across the full clinical and capital journey—from Pre-IND strategy through NDA/BLA, financing, IPO, and strategic transactions.</p><div class="service-grid"><article><b>01 · SPONSORS</b><h3 data-wyx="svc1">Clinical development strategy</h3><p>Global development planning, Phase I–III trial design, RP2D and exposure-response strategy, protocol optimization, and product-development roadmaps.</p></article><article><b>02 · REGULATORY</b><h3 data-wyx="svc2">Global regulatory pathways</h3><p>FDA, CDE, and EMA strategy; Pre-IND through NDA/BLA planning; breakthrough and expedited pathways; and high-value agency interactions.</p></article><article><b>03 · OPERATIONS</b><h3 data-wyx="svc3">Execution and oversight</h3><p>Clinical operations, CRO and vendor governance, startup and enrollment acceleration, TMF/ISF quality, inspection readiness, and trial rescue.</p></article><article><b>04 · INVESTORS</b><h3 data-wyx="svc4">Asset diligence and capital support</h3><p>Scientific and clinical due diligence, regulatory risk assessment, pipeline evaluation, IPO data-room readiness, roadshow materials, and investment narrative.</p></article></div><div class="audiences"><article><p class="eyebrow">Flexible engagement</p><h3 data-wyx="engagementTitle">FFS, embedded FTE, or milestone-based partnership.</h3><p>Choose targeted project support, an expert extension of your internal team, or success-aligned work around critical development milestones.</p></article><article><p class="eyebrow">US–China advantage</p><h3 data-wyx="chinaTitle">Experience across the United States and China.</h3><p>WYX combines global registration experience with practical knowledge of US and China regulatory, clinical, and commercial environments.</p></article>    </div></section>
+    </div>
+    <div class="site-page" data-site-page="platform" hidden>
     <section class="section" id="platform"><div class="intro"><p class="eyebrow">Supporting technology</p><h2 data-wyx="databasesTitle">Connected databases<br>for better execution.</h2></div><p class="platform-copy"><span class="platform-label">Part of the WYX delivery model</span><br>WYX One Platform supports our clinical and regulatory services by connecting data, documents, supply, safety, and trial operations. It is an enabling database layer—not a replacement for expert strategy, governance, and execution.</p><div class="products">
       <article class="product"><b>EDC</b><h3>Electronic Data Capture</h3><p>Clean data, controlled change, faster review.</p><ul><li>Study and eCRF setup</li><li>Edit checks and queries</li><li>Signatures and audit history</li></ul></article>
       <article class="product"><b>PV</b><h3>Pharmacovigilance</h3><p>Connect safety intake to action and evidence.</p><ul><li>AE and SAE workflows</li><li>SUSAR classification</li><li>Medical review and reporting</li></ul></article>
@@ -42,9 +59,58 @@
       <article class="product"><b>CTMS</b><h3>Trial Management</h3><p>One view of sites, milestones, and risk.</p><ul><li>Study and site oversight</li><li>Monitoring and CAPA</li><li>Milestones and vendors</li></ul></article>
     </div></section>
     <p class="note">WYX software is a functional product foundation. Regulated production use requires configuration, validation, security controls, SOPs, training, infrastructure qualification, and study-specific UAT.</p>
-    <section class="closing" id="contact"><div><p class="eyebrow">Build the bridge</p><h2 data-wyx="closingTitle">Your science deserves a clear path forward.</h2></div><div class="contact"><p>Tell us where your asset is today. We will help frame the clinical, operational, and technology path to its next value milestone.</p><form class="contact-form" id="contactForm"><input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px"><input name="name" required placeholder="Your name"><input name="email" type="email" required placeholder="Work email"><select name="interest"><option>Unified WYX platform</option><option>Clinical development services</option><option>Investor due diligence</option></select><textarea name="message" required placeholder="How can WYX help?"></textarea><button class="button" type="submit" style="border:0;cursor:pointer">Send inquiry ↗</button><span class="form-status" id="formStatus" role="status" aria-live="polite"></span></form><p class="company-email" style="margin-top:18px;font-size:14px;color:var(--muted)">Company email: <a href="mailto:17317263334@163.com" data-wyx="contactEmail" style="color:var(--blue)">17317263334@163.com</a></p></div></section>
+    </div>
+    <div class="site-page" data-site-page="contact" hidden>
+    <section class="closing" id="contact"><div><p class="eyebrow">Build the bridge</p><h2 data-wyx="closingTitle">Your science deserves a clear path forward.</h2></div><div class="contact"><p>Tell us where your asset is today. We will help frame the clinical, operational, and technology path to its next value milestone.</p><form class="contact-form" id="contactForm"><input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px"><input name="name" required placeholder="Your name"><input name="email" type="email" required placeholder="Work email"><select name="interest"><option>Unified WYX platform</option><option>Clinical development services</option><option>Investor due diligence</option></select><textarea name="message" required placeholder="How can WYX help?"></textarea><button class="button" type="submit" style="border:0;cursor:pointer">Send inquiry ↗</button><span class="form-status" id="formStatus" role="status" aria-live="polite"></span></form><p class="company-email" style="margin-top:18px;font-size:14px;color:var(--muted)">Company email: <a href="mailto:17317263334@163.com" data-wyx="contactEmail" style="color:var(--blue)">17317263334@163.com</a></p></div>    </section>
+    </div>
   </main>
   <footer><span>WYX Bridge Partners · Clinical development, connected.</span><span>© 2026 WYX Bridge Partners</span></footer>
+  <script>
+    (function(){
+      var pages = Array.prototype.slice.call(document.querySelectorAll("main > .site-page"));
+      var nav = document.querySelector(".nav > nav");
+      if(!nav || !pages.length) return;
+      var links = Array.prototype.slice.call(nav.querySelectorAll("[data-site-page-link]"));
+      var mainLink = nav.querySelector('[data-site-page-link="top"]');
+      var brand = document.querySelector(".nav .brand");
+      function show(page, updateHash){
+        var valid = pages.some(function(p){ return p.getAttribute("data-site-page") === page; });
+        if(!valid) page = "top";
+        pages.forEach(function(p){
+          var active = p.getAttribute("data-site-page") === page;
+          p.hidden = !active;
+          p.classList.toggle("is-active", active);
+        });
+        document.body.setAttribute("data-site-page", page);
+        links.forEach(function(a){
+          var active = a.getAttribute("data-site-page-link") === page;
+          a.classList.toggle("active", active);
+          if(active) a.setAttribute("aria-current", "page");
+          else a.removeAttribute("aria-current");
+        });
+        if(mainLink) mainLink.hidden = page === "top";
+        if(updateHash !== false){
+          var hash = "#" + page;
+          if(location.hash !== hash) history.replaceState(null, "", hash);
+        }
+        window.scrollTo(0, 0);
+      }
+      links.forEach(function(a){
+        a.addEventListener("click", function(event){
+          event.preventDefault();
+          show(a.getAttribute("data-site-page-link"), true);
+        });
+      });
+      if(brand) brand.addEventListener("click", function(event){
+        event.preventDefault();
+        show("top", true);
+      });
+      window.addEventListener("hashchange", function(){
+        show((location.hash || "#top").replace(/^#/, ""), false);
+      });
+      show((location.hash || "#top").replace(/^#/, ""), false);
+    })();
+  </script>
   <section class="app-overlay" id="platformApp" aria-hidden="true" aria-label="WYX unified platform demo">
     <header class="appbar"><div class="appbar-left"><button class="platform-home-link" id="platformHome" type="button" aria-label="WYX Unified Platform home"><span class="mark">W</span><span class="appbar-title"><strong id="platformHomeTitle">WYX Unified Platform</strong><small>SECURE CLINICAL WORKSPACE</small></span></button></div><div class="appbar-right"><label class="top-picker-label"><small>Trial</small><select class="trial-picker" id="trialPicker" aria-label="Assigned trial"></select></label><label class="top-picker-label"><small>Database</small><select class="trial-picker" id="databasePicker" aria-label="Database"><option value="">Select database</option></select></label><span class="user-badge" id="userBadge"><strong id="userName"></strong><small id="userRole"></small></span><button class="logout-btn" id="appLangToggle" style="display:block">中文</button><button class="logout-btn" id="logoutBtn">Sign out</button><button class="close-app" id="closeApp" aria-label="Close platform">×</button></div></header>
     <section class="login-view" id="loginView"><div class="login-story"><p class="eyebrow">WYX One Platform</p><h2 data-wyx="platformTitle">Connected work.<br>Controlled access.</h2><p>Sign in to reach your assigned studies and role-authorized EDC, PV, eTMF, IWRS, and CTMS workflows.</p></div><div class="login-panel"><div class="login-card"><p class="eyebrow" style="color:var(--blue)">User access</p><h3>Sign in to WYX</h3><p>Select a demonstration role to preview its authorized workspace.</p><form class="login-form" id="loginForm"><label for="loginAccount">Account</label><select id="loginAccount"><option value="admin">Alex Morgan · System Administrator</option><option value="crc">Li Hua · Site Coordinator (CRC)</option><option value="cra">Amy Liu · Clinical Research Associate</option><option value="dm">Mei Lin · Data Manager</option><option value="pv">David Chen · PV Specialist</option><option value="supply">Sara Patel · Supply Manager</option></select><label for="loginPassword">Password</label><input id="loginPassword" type="password" value="demo1234" autocomplete="current-password" required><button type="submit">Secure sign in</button><span class="login-error" id="loginError"></span></form><p class="login-help"><strong>Demo password:</strong> demo1234<br>This local demonstration does not provide production security.</p></div></div></section>
