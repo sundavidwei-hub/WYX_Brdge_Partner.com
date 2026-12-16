@@ -356,11 +356,16 @@
   (function(){
     function isAdmin(){return Boolean(currentUser&&currentUser.role==="System Administrator")}
     var adminFunctionDefinitions={};
+    // PV and IWRS functions are already exposed in the left navigation pane,
+    // so their horizontal function bar intentionally shows only Overview.
+    var overviewOnlyDatabases={pv:true,iwrs:true,training:true};
     Object.keys(functionDefinitions).forEach(function(id){
+      var description=id==="overview"?"WYX platform overview":(id==="admin"?"Administration overview":"Database overview");
+      var overview=[["overview","Overview",description]];
+      if(overviewOnlyDatabases[id]){adminFunctionDefinitions[id]=overview;return}
       var base=functionDefinitions[id].filter(function(x){return x[0]!=="overview"});
       var extra=id==="ctms"?[["trial-management","Trial Management","Study and site control"]]:[];
-      var description=id==="overview"?"WYX platform overview":(id==="admin"?"Administration overview":"Database overview");
-      adminFunctionDefinitions[id]=[["overview","Overview",description]].concat(extra,base);
+      adminFunctionDefinitions[id]=overview.concat(extra,base);
     });
     function adminDefault(){return "overview"}
     function iconFor(id){return id.split("-").map(function(s){return s.charAt(0)}).join("").slice(0,3).toUpperCase()}

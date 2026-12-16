@@ -130,9 +130,11 @@ const adminFunctionTabs: Record<string,{label:string}[]> = {
   edc:[{label:"Overview"},{label:"Subjects"},{label:"Visits"},{label:"Queries"},{label:"Review"}],
   etmf:[{label:"Overview"},{label:"SOP Library"},{label:"Filing"},{label:"QC"}],
   ctms:[{label:"Overview"},{label:"Trial Management"},...(databaseNavigation.ctms||[])],
-  pv:[{label:"Overview"},...(databaseNavigation.pv||[])],
-  iwrs:[{label:"Overview"},...(databaseNavigation.iwrs||[])],
-  training:[{label:"Overview"},...(databaseNavigation.training||[])],
+  // PV, IWRS and Training functions are already exposed in the left navigation
+  // pane, so the horizontal bar intentionally shows only Overview for them.
+  pv:[{label:"Overview"}],
+  iwrs:[{label:"Overview"}],
+  training:[{label:"Overview"}],
 };
 
 /** Scope labels for administrator function tabs that are not full databases.
