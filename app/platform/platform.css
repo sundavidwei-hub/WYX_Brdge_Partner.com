@@ -184,13 +184,16 @@
 .demo-readonly-note{margin:0 0 14px;padding:11px 14px;border-left:3px solid #58d2c6;background:#eef7f4;color:#14514a;font-size:10px;line-height:1.5}
 @media(max-width:850px){.demo-sandbox-banner{display:grid;gap:6px;padding:10px 16px}.demo-sandbox-banner div{margin-left:0}.demo-sandbox-banner b{white-space:normal}}
 
-/* Horizontal module tabs: a new user must be able to see every module without
-   opening the "Database" dropdown. */
+/* Horizontal tab bar under the top Database selector. For Administrator it
+   lists database functions (CTMS starts with Overview and Trial Management);
+   other roles keep the module tabs. The left navigation pane is unchanged. */
 .module-tabbar{display:flex;align-items:center;gap:4px;padding:0 16px;background:#fff;border-bottom:1px solid #e6eaf0;overflow-x:auto}
 .module-tab{display:flex;align-items:center;gap:7px;border:0;background:transparent;color:#5b6472;font-size:13px;font-weight:700;padding:11px 14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
 .module-tab:hover{color:#2874f0;background:#f4f8ff}
 .module-tab.active{color:#2874f0;border-bottom-color:#2874f0}
 .module-tab.home{color:#3b4450}
+.module-tab.function-tab{font-size:12px;padding:10px 12px}
+.module-tab.function-tab.active{background:#f4f8ff}
 .module-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
 
 /* eTMF file manager: folder tree, tiles, drag-and-drop and paste affordances */

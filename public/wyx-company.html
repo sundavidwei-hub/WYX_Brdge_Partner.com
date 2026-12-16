@@ -345,6 +345,95 @@
       location.assign("/platform");
     }
   </script>
+  <style>
+    .app-nav:not(:empty){padding:8px 12px;min-height:auto}
+    .app-nav .function-pane{gap:6px;flex-wrap:nowrap}
+    .app-nav .function-pane button{border:1px solid #ffffff20;background:#0d2d3d;padding:8px 12px}
+    .app-nav .function-pane button.active{background:#164757;border-color:var(--aqua);color:#fff}
+    .app-nav .function-pane button i{width:24px;height:24px}
+  </style>
+  <script id="wyx-admin-function-nav">
+  (function(){
+    function isAdmin(){return Boolean(currentUser&&currentUser.role==="System Administrator")}
+    var adminFunctionDefinitions={};
+    Object.keys(functionDefinitions).forEach(function(id){
+      var base=functionDefinitions[id].filter(function(x){return x[0]!=="overview"});
+      var extra=id==="ctms"?[["trial-management","Trial Management","Study and site control"]]:[];
+      var description=id==="overview"?"WYX platform overview":(id==="admin"?"Administration overview":"Database overview");
+      adminFunctionDefinitions[id]=[["overview","Overview",description]].concat(extra,base);
+    });
+    function adminDefault(){return "overview"}
+    function iconFor(id){return id.split("-").map(function(s){return s.charAt(0)}).join("").slice(0,3).toUpperCase()}
+    function adminGenericWorkspace(module,fn){
+      var d=platformData[module]||{},meta=(adminFunctionDefinitions[module]||[]).find(function(x){return x[0]===fn});
+      var tasks=(d.tasks||[]).filter(function(t){return matchesTerm(t[0],t[1],t[2])});
+      return '<section class="login-form"><label>'+tr(meta?.[1]||"Overview")+'</label>'+tasks.map(function(t){
+        return '<div class="task"><span class="task-icon">'+escAdmin(t[0])+'</span><span><b>'+tr(t[1])+'</b><small>'+tr(d.title)+' · '+tr(meta?.[2]||"Working area")+'</small></span><em>'+tr(t[2])+'</em></div>';
+      }).join("")+'<p class="demo-note">'+tr("Role-authorized functions for the selected database.")+'</p></section>';
+    }
+    var shellFunctionPane=renderFunctionPane;
+    renderFunctionPane=function(id){
+      if(!isAdmin())return shellFunctionPane(id);
+      nav.innerHTML="";
+      var defs=adminFunctionDefinitions[id];
+      if(!defs)return;
+      var pane=document.createElement("section");pane.className="function-pane";
+      pane.innerHTML=defs.map(function(x){return '<button type="button" data-function="'+x[0]+'"><i>'+iconFor(x[0])+'</i><span><b>'+tr(x[1])+'</b><small>'+tr(x[2])+'</small></span></button>'}).join("");
+      nav.appendChild(pane);
+      pane.onclick=function(e){var b=e.target.closest("[data-function]");if(!b)return;activeFunctionByModule[id]=b.dataset.function;renderFunctionWorkspace(id,b.dataset.function)};
+      var chosen=activeFunctionByModule[id]||adminDefault();
+      pane.querySelectorAll("[data-function]").forEach(function(b){b.classList.toggle("active",b.dataset.function===chosen)});
+    };
+    var shellFunctionWorkspace=renderFunctionWorkspace;
+    renderFunctionWorkspace=function(module,fn){
+      if(!isAdmin())return shellFunctionWorkspace(module,fn);
+      var defs=adminFunctionDefinitions[module];
+      if(!defs)return shellFunctionWorkspace(module,fn);
+      fn=fn||adminDefault();
+      if(!defs.some(function(x){return x[0]===fn}))fn=adminDefault();
+      activeFunctionByModule[module]=fn;
+      ensureSearchBox();renderFunctionPane(module);
+      var host=document.getElementById("appTasks");if(!host)return;
+      var meta=defs.find(function(x){return x[0]===fn});
+      document.getElementById("primaryPanelTitle").textContent=tr(meta?.[1]||"Working area");
+      if(module==="admin"&&fn==="overview"){renderAdmin();return}
+      if(fn==="overview"||fn==="trial-management")host.innerHTML=renderSearchSummary()+adminGenericWorkspace(module,fn);
+      else if(module==="etmf"){host.innerHTML=renderSearchSummary()+renderEtmfWorkspace(fn);wireEtmfActions(fn)}
+      else{host.innerHTML=renderSearchSummary()+genericWorkspace(module,fn);if(fn==="sop-access")wireEtmfActions(fn)}
+    };
+    var shellAdminRenderModule=renderModule;
+    renderModule=function(id){
+      if(!isAdmin())return shellAdminRenderModule(id);
+      id=id||"overview";
+      if(!currentUser.modules.includes(id)||!adminFunctionDefinitions[id])id="overview";
+      activeFunctionByModule[id]=activeFunctionByModule[id]||adminDefault();
+      shellAdminRenderModule(id);
+      activeFunctionByModule[id]=activeFunctionByModule[id]||adminDefault();
+      renderFunctionWorkspace(id,activeFunctionByModule[id]);
+    };
+    var shellAdminShowWorkspace=showWorkspace;
+    showWorkspace=function(accountId){
+      shellAdminShowWorkspace(accountId);
+      if(!isAdmin())return;
+      if(!Array.prototype.some.call(databasePicker.options,function(o){return o.value==="admin"})){
+        var option=document.createElement("option");option.value="admin";option.textContent=tr("Administration");databasePicker.appendChild(option);
+      }
+      activeModule="overview";databasePicker.value="";activeFunctionByModule.overview=adminDefault();renderModule("overview");
+    };
+    var shellDatabaseChange=databasePicker.onchange;
+    databasePicker.onchange=function(){
+      if(!isAdmin())return shellDatabaseChange.apply(this,arguments);
+      var id=databasePicker.value||"overview";activeModule=id;activeFunctionByModule[id]=adminDefault();renderModule(id);
+    };
+    var shellHomeClick=platformHome.onclick;
+    platformHome.onclick=function(){
+      if(!isAdmin())return shellHomeClick.apply(this,arguments);
+      databasePicker.value="";activeModule="overview";activeFunctionByModule.overview=adminDefault();renderModule("overview");showToast(tr("Returned to WYX Unified Platform home."));
+    };
+    Object.assign(zh,{"Overview":"概览","Trial Management":"试验管理","Study and site control":"试验与中心管理","Database overview":"数据库概览","WYX platform overview":"悟优欣平台概览","Administration overview":"平台管理概览","Role-authorized functions for the selected database.":"当前数据库下按角色授权的功能。","Administration":"平台管理"});
+    if(currentLang==="zh")applyLanguage();
+  })();
+  </script>
 
 <script id="wyx-admin-overrides">
 (function(){
