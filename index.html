@@ -255,7 +255,7 @@
     const managedWireEtmfActions=wireEtmfActions;wireEtmfActions=function(fn){managedWireEtmfActions(fn);document.querySelectorAll('[data-sop-row],.sop-read-link').forEach(el=>{el.oncontextmenu=e=>showSopContextMenu(e,el.dataset.sopRow||el.dataset.sopFilename)});const upload=document.getElementById('uploadCurrentPdf');if(upload)upload.onclick=uploadPdfToCurrentSopFolder}
     Object.assign(zh,{'Read':'阅读','Replace PDF':'替换 PDF','Rename':'重命名','Download restricted':'下载受限','Upload PDF':'上传 PDF','PDF file is required.':'必须选择 PDF 文件。','PDF uploaded to current folder.':'PDF 已上传到当前文件夹。','PDF replaced.':'PDF 已替换。','File renamed.':'文件已重命名。','Rename file':'重命名文件','Right-click a file name for read, replace, rename, or download actions based on role.':'右键点击文件名，可根据角色执行阅读、替换、重命名或下载操作。'});
     /* Simplified One Platform shell: blank navigation pane with trial/database selectors. */
-    trials.WYX=trials.WYX||{name:"WYX System",metrics:[["5","Connected databases"],["2","Regional environments"],["1","Unified platform"],["100%","Role controlled"]]};
+    trials.WYX=trials.WYX||{name:"WYX System",metrics:[["5","Unified databases"],["2","Regional environments"],["1","Unified platform"],["100%","Role controlled"]]};
     Object.values(accounts).forEach(account=>{if(!account.trials.includes("WYX"))account.trials.unshift("WYX")});
     activeTrial="WYX";
     const databasePicker=document.getElementById("databasePicker"),platformHome=document.getElementById("platformHome"),platformHomeTitle=document.getElementById("platformHomeTitle");

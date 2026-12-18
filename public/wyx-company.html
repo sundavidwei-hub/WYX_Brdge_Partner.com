@@ -327,7 +327,7 @@
     const companyAccessRenderFunctionWorkspace=renderFunctionWorkspace;renderFunctionWorkspace=function(module,fn){companyAccessRenderFunctionWorkspace(module,fn);if(module==='admin'&&fn==='sop-access')wireEtmfActions(fn)};
     Object.assign(zh,{"SOP Access":"SOP 权限","Company file access":"公司文件权限","WYX SOP company-file access":"WYX SOP 公司文件权限","Default access is assigned to WYX worker roles. Administrator may add or remove role access locally.":"默认访问权限分配给 WYX 员工角色。管理员可在本地添加或移除角色访问权限。","WYX worker default":"WYX 员工默认","Assigned only if checked":"勾选后分配","Save SOP access":"保存 SOP 权限","These are WYX company SOP files. Access is assigned by Administrator and defaults to WYX workers only.":"这些是 WYX 公司 SOP 文件。访问权限由管理员分配，默认仅限 WYX 员工。","SOP access not assigned":"未分配 SOP 访问权限","SOP access updated.":"SOP 访问权限已更新。"});
     /* Simplified One Platform shell: blank navigation pane with trial/database selectors. */
-    trials.WYX=trials.WYX||{name:"WYX System",metrics:[["5","Connected databases"],["2","Regional environments"],["1","Unified platform"],["100%","Role controlled"]]};
+    trials.WYX=trials.WYX||{name:"WYX System",metrics:[["5","Unified databases"],["2","Regional environments"],["1","Unified platform"],["100%","Role controlled"]]};
     Object.values(accounts).forEach(account=>{if(!account.trials.includes("WYX"))account.trials.unshift("WYX")});
     activeTrial="WYX";
     const databasePicker=document.getElementById("databasePicker"),platformHome=document.getElementById("platformHome"),platformHomeTitle=document.getElementById("platformHomeTitle");
