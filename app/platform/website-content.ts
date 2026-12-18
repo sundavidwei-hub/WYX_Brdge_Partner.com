@@ -25,7 +25,7 @@ export const websiteContentRegistry: WebsiteContentEntry[] = [
   { key:"engagementTitle", label:"Flexible engagement title", group:"Engagement", tag:"h3", original:["FFS, embedded FTE, or milestone-based partnership."] },
   { key:"chinaTitle", label:"US–China advantage title", group:"Engagement", tag:"h3", original:["Experience across the United States and China."] },
 
-  { key:"databasesTitle", label:"Platform section title", group:"One Platform", tag:"h2", original:["Connected databases","for better execution."] },
+  { key:"databasesTitle", label:"Platform section title", group:"One Platform", tag:"h2", original:["Unified databases","for better execution."] },
   { key:"platformTitle", label:"One Platform section title", group:"One Platform", tag:"h2", original:["Connected work.","Controlled access."] },
 
   { key:"closingTitle", label:"Closing call-to-action", group:"Closing", tag:"h2", original:["Your science deserves a clear path forward."] },
