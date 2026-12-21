@@ -706,7 +706,9 @@
 .crc-table td{border-top:1px solid var(--appline);padding:10px 12px;color:var(--appink)}
 .crc-table tbody tr:nth-child(even){background:#fafcfb}
 @media(max-width:900px){.crc-overview-grid{grid-template-columns:1fr}.crc-overview-head,.crc-detail-head{align-items:flex-start;flex-direction:column}.crc-ip-rail.expanded{grid-template-columns:repeat(3,1fr)}}
-.app-side nav .crc-nav-row{grid-template-columns:28px minmax(0,1fr);height:36px;font-size:10px}
+/* Indent the row edge slightly while keeping the label aligned with Overview. */
+.app-side nav .crc-nav-row{grid-template-columns:22px minmax(0,1fr);height:36px;font-size:10px;margin-left:6px;width:calc(100% - 6px)}
+.crc-nav-row .tree-form{width:20px}
 .crc-nav-row .tree-count{display:none}
 .crc-source-note{display:block;margin-top:10px;color:var(--appmuted);font-size:9px;line-height:1.5;letter-spacing:.02em}
 .crc-source-error{color:#b4462f}

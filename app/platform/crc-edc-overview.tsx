@@ -17,6 +17,14 @@ import type { CrcSupportData } from "./crc-support";
 export const CRC_INSIGHTS = ["Enrollment", "SDV Summary", "Queries", "IP Accountability"] as const;
 export type CrcInsight = (typeof CRC_INSIGHTS)[number];
 
+/** Full labels shown in the left navigation pane; keys stay stable for routing. */
+export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
+  Enrollment: "Enrollment / Swimming plot",
+  "SDV Summary": "SDV summary",
+  Queries: "Queries summary",
+  "IP Accountability": "IP accountability",
+};
+
 type SubjectView = {
   id: string;
   site: string;
