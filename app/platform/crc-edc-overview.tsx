@@ -3,16 +3,16 @@
 /**
  * CRC EDC site workspace.
  *
- * The landing overview is deliberately site scoped: only the coordinator's
- * assigned sites (see scopedSites in edc-query-center) contribute subjects,
- * CRFs, queries and IP accountability. Every figure is derived from the EDC
- * navigation tree so it stays consistent with the subject forms the CRC opens
- * from the left navigation pane. No patient data is introduced here — subject
- * identifiers are the synthetic EDC demo identifiers.
+ * Enrollment figures and the swimming plot come from the site-scoped EDC
+ * navigation tree. SDV percentages and IP accountability figures are read from
+ * the server-authoritative CTMS SQLite source through useCrcSupport — they are
+ * no longer derived from a client-side hash. Queries remain the real EDC
+ * item-level query summary. Every figure is site scoped; no patient data.
  */
 
 import type { EdcSite } from "./edc-navigation";
 import { QuerySummaryCard, scopeLabel } from "./edc-query-center";
+import type { CrcSupportData } from "./crc-support";
 
 export const CRC_INSIGHTS = ["Enrollment", "SDV Summary", "Queries", "IP Accountability"] as const;
 export type CrcInsight = (typeof CRC_INSIGHTS)[number];
@@ -24,14 +24,6 @@ type SubjectView = {
   icfSigned: boolean;
   active: boolean;
   day: number;
-  crfs: number;
-  verified: number;
-};
-
-const hash = (value: string) => {
-  let result = 0;
-  for (let index = 0; index < value.length; index += 1) result = (result * 31 + value.charCodeAt(index)) | 0;
-  return Math.abs(result);
 };
 
 const activeStatuses = new Set(["On Treatment", "Follow-up"]);
@@ -40,9 +32,9 @@ function subjectViews(sites: EdcSite[]): SubjectView[] {
   const rows: SubjectView[] = [];
   for (const site of sites) {
     for (const subject of site.subjects) {
-      const seed = hash(`${site.code}/${subject.id}`);
-      const crfs = subject.visits.reduce((total, visit) => total + visit.forms.length, 0);
-      const verified = Math.min(crfs, Math.round(crfs * (0.72 + (seed % 24) / 100)));
+      let seed = 0;
+      for (const ch of `${site.code}/${subject.id}`) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+      seed = Math.abs(seed);
       rows.push({
         id: subject.id,
         site: site.code,
@@ -50,8 +42,6 @@ function subjectViews(sites: EdcSite[]): SubjectView[] {
         icfSigned: subject.status !== "Screening",
         active: activeStatuses.has(subject.status),
         day: 18 + (seed % 156),
-        crfs,
-        verified,
       });
     }
   }
@@ -100,19 +90,29 @@ type OverviewProps = {
   trial: string;
   role: string;
   sites: EdcSite[];
-  ipRecordCount: number;
+  support: CrcSupportData | null;
+  supportLoading: boolean;
+  supportError: string;
   onOpen: (insight: CrcInsight) => void;
 };
 
-export function CrcEdcOverview({ trial, role, sites, ipRecordCount, onOpen }: OverviewProps) {
+function SourceNote({ support, loading, error }: { support: CrcSupportData | null; loading: boolean; error: string }) {
+  if (loading) return <small className="crc-source-note">Loading site records…</small>;
+  if (error) return <small className="crc-source-note crc-source-error">Source unavailable · {error}</small>;
+  if (!support) return <small className="crc-source-note">No site records available.</small>;
+  return <small className="crc-source-note">Source: CTMS SQLite · as of {support.as_of}</small>;
+}
+
+export function CrcEdcOverview({ trial, role, sites, support, supportLoading, supportError, onOpen }: OverviewProps) {
   const rows = subjectViews(sites);
   const icfSigned = rows.filter((row) => row.icfSigned).length;
   const active = rows.filter((row) => row.active).length;
-  const crfs = rows.reduce((total, row) => total + row.crfs, 0);
-  const verified = rows.reduce((total, row) => total + row.verified, 0);
-  const sdpPercent = crfs ? Math.round((verified / crfs) * 100) : 0;
-  const kits = active * 3 + (hash(trial) % 7);
   const scope = scopeLabel(role, sites.length);
+
+  const sdv = support?.summary;
+  const ip = support?.summary;
+  const sdpPercent = sdv?.percent ?? 0;
+  const kits = ip?.kits_on_hand ?? 0;
 
   return (
     <article className="document-only crc-edc-overview">
@@ -141,11 +141,11 @@ export function CrcEdcOverview({ trial, role, sites, ipRecordCount, onOpen }: Ov
           <div className="card-head"><div><p className="app-eyebrow">Source data verification</p><h2>SDV summary</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
             <span><b>{sdpPercent}%</b><small>CRFs verified</small></span>
-            <span><b>{Math.max(0, crfs - verified)}</b><small>Pending</small></span>
-            <span><b>{rows.length}</b><small>Subjects</small></span>
+            <span><b>{sdv?.pending_crfs ?? "—"}</b><small>Pending</small></span>
+            <span><b>{sdv ? (sdv.verified_crfs + sdv.pending_crfs) : "—"}</b><small>CRFs</small></span>
           </div>
           <div className="crc-progress"><i style={{ width: `${sdpPercent}%` }} /></div>
-          <small className="crc-card-foot">{verified} of {crfs} CRFs verified across {sites.length} assigned site{sites.length === 1 ? "" : "s"}.</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
 
         <div className="crc-overview-card crc-query-card" onClick={() => onOpen("Queries")}>
@@ -156,23 +156,26 @@ export function CrcEdcOverview({ trial, role, sites, ipRecordCount, onOpen }: Ov
           <div className="card-head"><div><p className="app-eyebrow">Investigational product</p><h2>IP accountability</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
             <span><b>{kits}</b><small>Kits on hand</small></span>
-            <span><b>{active}</b><small>Dispensed to subjects</small></span>
-            <span><b>{ipRecordCount}</b><small>Accountability records</small></span>
+            <span><b>{ip?.dispensed_subjects ?? "—"}</b><small>Dispensed to subjects</small></span>
+            <span><b>{ip?.accountability_records ?? "—"}</b><small>Accountability records</small></span>
           </div>
           <div className="crc-ip-rail">{["Receipt", "Storage", "Dispensing", "Return"].map((stage) => <span key={stage}>{stage}</span>)}</div>
-          <small className="crc-card-foot">Receipt, storage, dispensing and return remain separate attributable records.</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
       </div>
     </article>
   );
 }
 
-type DetailProps = OverviewProps & { insight: CrcInsight; onBack: () => void };
+type DetailProps = Omit<OverviewProps, "onOpen"> & { insight: CrcInsight; onBack: () => void };
 
-export function CrcInsightDetail({ insight, trial, role, sites, ipRecordCount, onBack }: DetailProps) {
+export function CrcInsightDetail({ insight, trial, role, sites, support, supportLoading, supportError, onBack }: DetailProps) {
   const rows = subjectViews(sites);
   const scope = scopeLabel(role, sites.length);
   const title = insight;
+  const sdvSites = support?.sites || [];
+  const allEvents = sdvSites.flatMap((site) => site.ip.events.map((event) => ({ ...event, site_code: site.site_code })));
+
   return (
     <article className="document-only crc-insight-workpage">
       <header className="crc-detail-head">
@@ -196,32 +199,34 @@ export function CrcInsightDetail({ insight, trial, role, sites, ipRecordCount, o
 
       {insight === "SDV Summary" && (
         <section className="crc-detail-section">
-          <div className="crc-section-head"><h2>Source data verification log</h2><span>{sites.length} site{sites.length === 1 ? "" : "s"}</span></div>
+          <div className="crc-section-head"><h2>Source data verification log</h2><span>{sdvSites.length} site{sdvSites.length === 1 ? "" : "s"} · server records</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
           <div className="crc-table-wrap"><table className="crc-table">
             <thead><tr><th>Site</th><th>Subject</th><th>CRFs</th><th>Verified</th><th>Pending</th><th>Completion</th></tr></thead>
-            <tbody>{rows.map((row) => {
-              const percent = row.crfs ? Math.round((row.verified / row.crfs) * 100) : 0;
-              return <tr key={row.id}>
-                <td>{row.site}</td><td>{row.id}</td><td>{row.crfs}</td><td>{row.verified}</td><td>{row.crfs - row.verified}</td>
-                <td><span className="crc-row-progress"><i style={{ width: `${percent}%` }} /></span>{percent}%</td>
-              </tr>;
-            })}</tbody>
+            <tbody>{sdvSites.flatMap((site) => site.sdv.subjects.map((row) => (
+              <tr key={`${site.site_code}/${row.subject_id}`}>
+                <td>{site.site_code}</td><td>{row.subject_id}</td><td>{row.total_crfs}</td>
+                <td>{row.verified_crfs}</td><td>{row.pending_crfs}</td>
+                <td><span className="crc-row-progress"><i style={{ width: `${row.percent}%` }} /></span>{row.percent}%</td>
+              </tr>
+            )))}</tbody>
           </table></div>
         </section>
       )}
 
       {insight === "IP Accountability" && (
         <section className="crc-detail-section">
-          <div className="crc-section-head"><h2>Site IP accountability log</h2><span>{ipRecordCount} records</span></div>
+          <div className="crc-section-head"><h2>Site IP accountability log</h2><span>{support?.summary.accountability_records ?? 0} attributable records</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
           <div className="crc-ip-rail expanded">{["Receipt", "Storage", "Dispensing", "Return", "Quarantine", "Disposition"].map((stage) => <span key={stage}>{stage}</span>)}</div>
           <div className="crc-table-wrap"><table className="crc-table">
-            <thead><tr><th>Site</th><th>Subject</th><th>Kit assignment</th><th>Status</th><th>Accountability</th></tr></thead>
-            <tbody>{rows.map((row) => <tr key={row.id}>
-              <td>{row.site}</td><td>{row.id}</td><td>{row.active ? `Kit ${1 + (hash(row.id) % 40)}` : "Not dispensed"}</td>
-              <td>{row.active ? "Dispensed" : "In storage"}</td><td>{row.active ? "Signed" : "Reconciled"}</td>
+            <thead><tr><th>Site</th><th>Date</th><th>Subject</th><th>Kit</th><th>Stage</th><th>Actor</th><th>Signed by</th></tr></thead>
+            <tbody>{allEvents.map((event) => <tr key={event.event_id}>
+              <td>{event.site_code}</td><td>{event.event_at}</td><td>{event.subject_id || "—"}</td>
+              <td>{event.kit_id}</td><td>{event.stage}</td><td>{event.actor}</td><td>{event.signed_by || "—"}</td>
             </tr>)}</tbody>
           </table></div>
-          <small className="crc-card-foot">Each receipt, dispensing and return entry is an attributable record; counts of demo records come from the IWRS workspace.</small>
+          <small className="crc-card-foot">Each receipt, storage, dispensing and return entry is a persisted, attributable record.</small>
         </section>
       )}
     </article>

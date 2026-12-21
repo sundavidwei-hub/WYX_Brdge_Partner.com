@@ -10,7 +10,13 @@ import { all } from "./db";
  */
 
 export type CtmsRole = "ADMIN" | "PM" | "CTA";
-export type Identity = { sub: string; role: CtmsRole; trialIds: string[] };
+/**
+ * siteCodes are the platform EDC site codes/names the caller may see. They are
+ * copied from the signed platform session (or the fixed demo CRC scope) at
+ * token exchange, then embedded in the CTMS JWT so site-scoped reads can be
+ * enforced on every request without trusting a client-supplied parameter.
+ */
+export type Identity = { sub: string; role: CtmsRole; trialIds: string[]; siteCodes: string[] };
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -92,6 +98,9 @@ function verifyToken(token: string, expectedType: "access" | "refresh"): Claims 
   if (!claims.sub || !claims.role || !Array.isArray(claims.trialIds)) {
     throw new HttpError(401, "Token missing required claims");
   }
+  // Older tokens may not carry siteCodes; default to empty (site-scoped reads
+  // then return no rows rather than leaking another site's records).
+  claims.siteCodes = Array.isArray(claims.siteCodes) ? claims.siteCodes.map(String) : [];
   return claims;
 }
 
@@ -101,12 +110,12 @@ export function verifyAccess(request: Request, roles?: CtmsRole[]): Identity {
   if (!match) throw new HttpError(401, "Bearer token required");
   const claims = verifyToken(match[1]!, "access");
   if (roles && !roles.includes(claims.role)) throw new HttpError(403, "Role not permitted");
-  return { sub: claims.sub, role: claims.role, trialIds: claims.trialIds };
+  return { sub: claims.sub, role: claims.role, trialIds: claims.trialIds, siteCodes: claims.siteCodes };
 }
 
 export function refreshAccess(token: string): { accessToken: string; refreshToken: string } {
   const claims = verifyToken(token, "refresh");
-  return issueTokens({ sub: claims.sub, role: claims.role, trialIds: claims.trialIds });
+  return issueTokens({ sub: claims.sub, role: claims.role, trialIds: claims.trialIds, siteCodes: claims.siteCodes });
 }
 
 /** Sites visible to the caller, resolved per request — never from JWT claims. */
@@ -168,7 +177,8 @@ export function exchangePlatformToken(body: Record<string, unknown>): {
     const trialIds = trials.length
       ? trials
       : (all("SELECT trial_id FROM trial") as { trial_id: string }[]).map((r) => r.trial_id);
-    const identity: Identity = { sub: "CRA-012", role, trialIds };
+    const siteCodes = Array.isArray(body.sites) ? body.sites.map(String) : ["Site 101"];
+    const identity: Identity = { sub: "CRA-012", role, trialIds, siteCodes };
     return { ...issueTokens(identity), role, trialIds };
   }
   let claims: Record<string, unknown>;
@@ -185,6 +195,7 @@ export function exchangePlatformToken(body: Record<string, unknown>): {
   const trials = Array.isArray(claims.trials) ? claims.trials.map(String) : [];
   const trialIds = trials.length ? trials : (all("SELECT trial_id FROM trial") as { trial_id: string }[]).map((r) => r.trial_id);
   const sub = String(claims.id || claims.email || claims.sub || platformRole);
-  const identity: Identity = { sub, role, trialIds };
+  const siteCodes = Array.isArray(claims.sites) ? claims.sites.map(String) : [];
+  const identity: Identity = { sub, role, trialIds, siteCodes };
   return { ...issueTokens(identity), role, trialIds };
 }

@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { EDC_SUPPORT_SEED, EDC_IP_STAGES } from "./edc-support-seed";
 
 /**
  * CTMS local foundation. The WYX platform is demo-only and the mini is the sole
@@ -139,6 +140,35 @@ CREATE TABLE IF NOT EXISTS data_cutoff (
   cutoff_date TEXT NOT NULL,
   set_by      VARCHAR(100) NOT NULL,
   set_at      TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS sdv_record (
+  sdv_id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  subject_id        VARCHAR(100) NOT NULL,
+  form_name         VARCHAR(255) NOT NULL,
+  verified          INTEGER NOT NULL DEFAULT 0,
+  verified_by       VARCHAR(100),
+  verified_at       TEXT,
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sdv_record_scope_idx ON sdv_record(trial_code, site_code, subject_id);
+CREATE TABLE IF NOT EXISTS ip_accountability_event (
+  event_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  subject_id        VARCHAR(100),
+  kit_id            VARCHAR(100) NOT NULL,
+  stage             TEXT CHECK (stage IN ('RECEIPT','STORAGE','DISPENSING','RETURN','QUARANTINE','DISPOSITION')) NOT NULL,
+  actor             VARCHAR(100) NOT NULL,
+  signed_by         VARCHAR(100),
+  event_at          TEXT NOT NULL,
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ip_event_scope_idx ON ip_accountability_event(trial_code, site_code);
+CREATE TABLE IF NOT EXISTS edc_support_meta (
+  meta_key   VARCHAR(100) PRIMARY KEY,
+  meta_value TEXT NOT NULL
 );
 `;
 
@@ -382,6 +412,117 @@ function seedEfficacy(db: DatabaseSync): void {
   }
 }
 
+/**
+ * Persistent, server-authoritative SDV and IP accountability records for the
+ * CRC site workspace. Deterministic synthetic data only — no patient data.
+ * Records are seeded once (guarded by edc_support_meta) so later API writes
+ * and site-level changes survive restarts and rebuilds.
+ */
+function seedEdcSupport(db: DatabaseSync): void {
+  const hash = (value: string) => {
+    let result = 0;
+    for (let i = 0; i < value.length; i += 1) result = (result * 31 + value.charCodeAt(i)) | 0;
+    return Math.abs(result);
+  };
+  const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const isoStampDaysAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
+  const insertSdv = db.prepare(
+    `INSERT INTO sdv_record (trial_code,site_code,subject_id,form_name,verified,verified_by,verified_at,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  );
+  const insertIp = db.prepare(
+    `INSERT INTO ip_accountability_event (trial_code,site_code,subject_id,kit_id,stage,actor,signed_by,event_at,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+  );
+
+  const sdvForms = [
+    "Demographics",
+    "Inclusion / Exclusion",
+    "Medical History Log",
+    "Concomitant Medication Log",
+    "Adverse Event Log",
+    "Vital Signs",
+    "Physical Examination",
+    "Laboratory Results",
+    "Tumor Assessment Log",
+    "Study Drug Administration",
+    "Quality of Life",
+    "Concomitant Procedure Log",
+  ];
+
+  for (const [trialCode, sites] of Object.entries(EDC_SUPPORT_SEED)) {
+    for (const site of sites) {
+      const siteNum = hash(site.code) % 97;
+      for (const subject of site.subjects) {
+        const subjectSeed = hash(`${site.code}/${subject.id}`);
+        // Each subject has a subset of CRFs source-data-verified. The rate is
+        // deterministic per subject and stable across restarts.
+        const verifiedCount = Math.min(sdvForms.length, 5 + (subjectSeed % (sdvForms.length - 4)));
+        sdvForms.forEach((form, index) => {
+          const verified = index < verifiedCount ? 1 : 0;
+          insertSdv.run(
+            trialCode,
+            site.code,
+            subject.id,
+            form,
+            verified,
+            verified ? `CRC-${String(siteNum).padStart(2, "0")}` : null,
+            verified ? isoDaysAgo(2 + (subjectSeed % 20)) : null,
+            isoStampDaysAgo(3 + (index % 6)),
+          );
+        });
+
+        // IP accountability: one kit per active subject, with a receipt,
+        // storage, dispensing and (for follow-up) return event. Each is a
+        // separate attributable record rather than a single mutable status.
+        const active = subject.status === "On Treatment" || subject.status === "Follow-up";
+        if (active) {
+          const kitId = `KIT-${String(siteNum).padStart(2, "0")}-${String(subjectSeed % 90 + 10)}`;
+          const actor = `CRC-${String(siteNum).padStart(2, "0")}`;
+          const stages: (typeof EDC_IP_STAGES)[number][] = ["RECEIPT", "STORAGE", "DISPENSING"];
+          if (subject.status === "Follow-up") stages.push("RETURN");
+          stages.forEach((stage, index) => {
+            insertIp.run(
+              trialCode,
+              site.code,
+              subject.id,
+              kitId,
+              stage,
+              actor,
+              actor,
+              isoDaysAgo(28 - index * 7),
+              isoStampDaysAgo(4 + index),
+            );
+          });
+        }
+      }
+
+      // Site-level buffer stock: kits received and stored but not dispensed.
+      const bufferSeed = hash(`${trialCode}/${site.code}/buffer`);
+      const bufferKits = 2 + (bufferSeed % 4);
+      for (let kit = 0; kit < bufferKits; kit += 1) {
+        const kitId = `KIT-${String(siteNum).padStart(2, "0")}-S${String(kit + 1).padStart(2, "0")}`;
+        const actor = `CRC-${String(siteNum).padStart(2, "0")}`;
+        for (const [index, stage] of (["RECEIPT", "STORAGE"] as const).entries()) {
+          insertIp.run(
+            trialCode,
+            site.code,
+            null,
+            kitId,
+            stage,
+            actor,
+            actor,
+            isoDaysAgo(40 - index * 3),
+            isoStampDaysAgo(6 + index),
+          );
+        }
+      }
+    }
+  }
+  db.prepare("INSERT INTO edc_support_meta (meta_key,meta_value) VALUES (?,?)").run("seeded", "1");
+}
+
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return rows.some((row) => row.name === column);
@@ -450,6 +591,21 @@ export function getDb(): DatabaseSync {
     db.exec("BEGIN");
     try {
       seedEfficacy(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  // EDC support records may be added to an existing database. Guard on the
+  // dedicated marker so site-level writes are never overwritten by a reseed.
+  const supportSeeded = db.prepare("SELECT meta_value FROM edc_support_meta WHERE meta_key='seeded'").get() as
+    | { meta_value: string }
+    | undefined;
+  if (!supportSeeded) {
+    db.exec("BEGIN");
+    try {
+      seedEdcSupport(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

@@ -11,6 +11,11 @@ import {
 } from "../../../../../lib/ctms/auth";
 import { ingestWebhook, runBatchSync, syncStatus } from "../../../../../lib/ctms/etl";
 import { buildEfficacy, efficacyColor, type EfficacyFilters } from "../../../../../lib/ctms/efficacy";
+import {
+  allTrialSites,
+  allowedTrialSites,
+  buildEdcSupport,
+} from "../../../../../lib/ctms/edc-support";
 
 /** CTMS REST foundation. Base path: /api/v1/ctms */
 export const dynamic = "force-dynamic";
@@ -529,6 +534,36 @@ function boolParam(value: string | null, fallback: boolean): boolean {
   return value === "1" || value.toLowerCase() === "true";
 }
 
+/**
+ * Site-scoped EDC support data (SDV + IP accountability) for the CRC workspace.
+ * The trial code is the platform EDC trial (e.g. EAL-HCC-001), not the CTMS
+ * backend trial id. Scope is derived from siteCodes embedded in the token at
+ * exchange; admin/PM see all sites of the trial, CTA (CRC/CRA) only assigned
+ * sites. A caller cannot widen scope through a query parameter.
+ */
+function edcSupport(request: Request, identity: Identity): Response {
+  const url = new URL(request.url);
+  const trialCode = str(url.searchParams.get("trial_code"));
+  if (!trialCode) throw new HttpError(400, "trial_code is required");
+  const requestedSite = str(url.searchParams.get("site_code"));
+
+  const trialSites = allTrialSites(trialCode);
+  if (!trialSites.length) throw new HttpError(404, "Trial not found in EDC support data");
+
+  let scope: string[];
+  if (identity.role === "ADMIN" || identity.role === "PM") {
+    scope = trialSites;
+  } else {
+    scope = allowedTrialSites(trialCode, identity.siteCodes);
+  }
+  if (requestedSite) {
+    const requestedAllowed = scope.find((code) => code.toLowerCase() === requestedSite.toLowerCase());
+    if (!requestedAllowed) throw new HttpError(403, "Site not assigned to caller");
+    scope = [requestedAllowed];
+  }
+  return json(buildEdcSupport(trialCode, scope));
+}
+
 async function dispatch(method: string, parts: string[], request: Request): Promise<Response> {
   const head = parts[0] || "";
   if (head === "auth" && parts[1] === "token" && method === "POST") {
@@ -550,6 +585,7 @@ async function dispatch(method: string, parts: string[], request: Request): Prom
     cras: ["ADMIN", "PM"],
     sites: ["ADMIN", "PM", "CTA"],
     queries: ["ADMIN", "PM", "CTA"],
+    "edc-support": ["ADMIN", "PM", "CTA"],
     sync: ["ADMIN", "PM", "CTA"],
     "audit-log": ["ADMIN"],
     admin: ["ADMIN"],
@@ -569,6 +605,7 @@ async function dispatch(method: string, parts: string[], request: Request): Prom
   if (head === "sites" && parts[2] === "subjects" && method === "GET") return siteSubjects(request, identity, parts[1] || "");
   if (head === "sites" && parts.length === 1 && method === "GET") return sites(request, identity);
   if (head === "queries" && (method === "GET" || method === "POST")) return queries(request, identity);
+  if (head === "edc-support" && method === "GET") return edcSupport(request, identity);
   if (head === "admin" && parts[1] === "cra-site-assignments" && method === "PUT") return craAssignments(request, identity);
   if (head === "sync" && parts[1] === "status" && method === "GET") return json(syncStatus());
   if (head === "sync" && parts[1] === "batch" && method === "POST") {

@@ -708,3 +708,5 @@
 @media(max-width:900px){.crc-overview-grid{grid-template-columns:1fr}.crc-overview-head,.crc-detail-head{align-items:flex-start;flex-direction:column}.crc-ip-rail.expanded{grid-template-columns:repeat(3,1fr)}}
 .app-side nav .crc-nav-row{grid-template-columns:28px minmax(0,1fr);height:36px;font-size:10px}
 .crc-nav-row .tree-count{display:none}
+.crc-source-note{display:block;margin-top:10px;color:var(--appmuted);font-size:9px;line-height:1.5;letter-spacing:.02em}
+.crc-source-error{color:#b4462f}
