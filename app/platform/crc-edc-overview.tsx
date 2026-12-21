@@ -19,10 +19,10 @@ export type CrcInsight = (typeof CRC_INSIGHTS)[number];
 
 /** Full labels shown in the left navigation pane; keys stay stable for routing. */
 export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
-  Enrollment: "Enrollment / Swimming plot",
-  "SDV Summary": "SDV summary",
-  Queries: "Queries summary",
-  "IP Accountability": "IP accountability",
+  Enrollment: "Enrollment / swimming plot",
+  "SDV Summary": "Source data verification (SDV) summary",
+  Queries: "Data queries summary",
+  "IP Accountability": "Investigational product (IP) accountability",
 };
 
 type SubjectView = {
@@ -30,11 +30,14 @@ type SubjectView = {
   site: string;
   status: string;
   icfSigned: boolean;
+  enrolled: boolean;
   active: boolean;
   day: number;
 };
 
-const activeStatuses = new Set(["On Treatment", "Follow-up"]);
+/** A subject is enrolled/active once eligible and on treatment or in follow-up. */
+const enrolledStatuses = new Set(["Eligible", "On Treatment", "Follow-up"]);
+const treatedStatuses = new Set(["On Treatment", "Follow-up"]);
 
 function subjectViews(sites: EdcSite[]): SubjectView[] {
   const rows: SubjectView[] = [];
@@ -47,8 +50,10 @@ function subjectViews(sites: EdcSite[]): SubjectView[] {
         id: subject.id,
         site: site.code,
         status: subject.status,
-        icfSigned: subject.status !== "Screening",
-        active: activeStatuses.has(subject.status),
+        // Every subject in the EDC tree has signed ICF before entering screening.
+        icfSigned: true,
+        enrolled: enrolledStatuses.has(subject.status),
+        active: treatedStatuses.has(subject.status),
         day: 18 + (seed % 156),
       });
     }
@@ -113,8 +118,10 @@ function SourceNote({ support, loading, error }: { support: CrcSupportData | nul
 
 export function CrcEdcOverview({ trial, role, sites, support, supportLoading, supportError, onOpen }: OverviewProps) {
   const rows = subjectViews(sites);
+  // Workflow: ICF signed → screening → enrolled only if eligible; otherwise screen failure.
   const icfSigned = rows.filter((row) => row.icfSigned).length;
-  const active = rows.filter((row) => row.active).length;
+  const enrolled = rows.filter((row) => row.enrolled).length;
+  const screenFailures = icfSigned - enrolled;
   const scope = scopeLabel(role, sites.length);
 
   const sdv = support?.summary;
@@ -135,14 +142,14 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
 
       <div className="crc-overview-grid">
         <button type="button" className="crc-overview-card" onClick={() => onOpen("Enrollment")}>
-          <div className="card-head"><div><p className="app-eyebrow">Enrollment</p><h2>Active subjects</h2></div><span>Open →</span></div>
+          <div className="card-head"><div><p className="app-eyebrow">Enrollment</p><h2>ICF to enrollment</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
             <span><b>{icfSigned}</b><small>ICF signed</small></span>
-            <span><b>{active}</b><small>Active subjects</small></span>
-            <span><b>{rows.length}</b><small>Enrolled</small></span>
+            <span><b>{enrolled}</b><small>Enrolled / active</small></span>
+            <span><b>{screenFailures}</b><small>Screen failures</small></span>
           </div>
           <SwimLanes rows={rows} compact />
-          <small className="crc-card-foot">Swimming plot shows treatment duration for active subjects at your site.</small>
+          <small className="crc-card-foot">ICF signed includes subjects in screening. Screen failures = ICF signed − enrolled/active. Swimming plot shows treated subjects.</small>
         </button>
 
         <button type="button" className="crc-overview-card" onClick={() => onOpen("SDV Summary")}>
@@ -179,6 +186,9 @@ type DetailProps = Omit<OverviewProps, "onOpen"> & { insight: CrcInsight; onBack
 
 export function CrcInsightDetail({ insight, trial, role, sites, support, supportLoading, supportError, onBack }: DetailProps) {
   const rows = subjectViews(sites);
+  const icfSigned = rows.filter((row) => row.icfSigned).length;
+  const enrolled = rows.filter((row) => row.enrolled).length;
+  const screenFailures = icfSigned - enrolled;
   const scope = scopeLabel(role, sites.length);
   const title = insight;
   const sdvSites = support?.sites || [];
@@ -193,15 +203,18 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
 
       {insight === "Enrollment" && (
         <section className="crc-detail-section">
-          <div className="crc-section-head"><h2>Subject enrollment log</h2><span>{rows.length} subjects in scope</span></div>
+          <div className="crc-section-head"><h2>Subject enrollment log</h2><span>{icfSigned} ICF signed · {enrolled} enrolled/active · {screenFailures} screen failure{screenFailures === 1 ? "" : "s"}</span></div>
           <SwimLanes rows={rows} />
           <div className="crc-table-wrap"><table className="crc-table">
-            <thead><tr><th>Site</th><th>Subject</th><th>Status</th><th>ICF signed</th><th>Active</th><th>Study day</th></tr></thead>
+            <thead><tr><th>Site</th><th>Subject</th><th>Status</th><th>ICF signed</th><th>Disposition</th><th>On treatment</th><th>Study day</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.id}>
               <td>{row.site}</td><td>{row.id}</td><td>{row.status}</td>
-              <td>{row.icfSigned ? "Yes" : "Pending"}</td><td>{row.active ? "Yes" : "No"}</td><td>D{row.day}</td>
+              <td>{row.icfSigned ? "Yes" : "No"}</td>
+              <td>{row.enrolled ? "Enrolled / active" : "Screen failure"}</td>
+              <td>{row.active ? "Yes" : "No"}</td><td>D{row.day}</td>
             </tr>)}</tbody>
           </table></div>
+          <small className="crc-card-foot">Definition: subjects sign ICF, then enter screening. Enrolled/active means eligible and receiving treatment (or in follow-up). Screen failure = ICF signed − enrolled/active.</small>
         </section>
       )}
 
