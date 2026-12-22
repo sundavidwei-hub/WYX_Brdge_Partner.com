@@ -21,6 +21,8 @@ type Props = {
   trial: string;
   role: string;
   sites: EdcSite[];
+  /** True when the caller already scoped `sites` (e.g. working-account site assignments). */
+  preScoped?: boolean;
   onOpenItem: (query: QueryItem) => void;
 };
 
@@ -58,8 +60,9 @@ function siteOf(query: EdcQuery, sites: EdcSite[]): string {
   return owner ? owner.code : UNASSIGNED;
 }
 
-function visibleQueries(trial: string, role: string, sites: EdcSite[]): EdcQuery[] {
-  const allowed = new Set([...scopedSites(role, trial, sites).map(site => site.code)]);
+function visibleQueries(trial: string, role: string, sites: EdcSite[], preScoped = false): EdcQuery[] {
+  const inScope = preScoped ? sites : scopedSites(role, trial, sites);
+  const allowed = new Set([...inScope.map(site => site.code)]);
   // Queries without a resolvable site are study-level records; only non-site roles see them.
   if (role !== "crc") allowed.add(UNASSIGNED);
   return readQueries(trial).filter(query => allowed.has(siteOf(query, sites)));
@@ -70,17 +73,18 @@ const isUrgent = (query: EdcQuery) => isOpen(query) && ["High", "Critical"].incl
 
 type SummaryProps = Omit<Props, "onOpenItem"> & { onOpen: () => void };
 
-export function QuerySummaryCard({ trial, role, sites, onOpen }: SummaryProps) {
+export function QuerySummaryCard({ trial, role, sites, preScoped = false, onOpen }: SummaryProps) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
     window.addEventListener("wyx:queries-changed", refresh);
     return () => window.removeEventListener("wyx:queries-changed", refresh);
   }, []);
-  const queries = useMemo(() => visibleQueries(trial, role, sites), [trial, role, sites, revision]);
+  const scopeSites = preScoped ? sites : scopedSites(role, trial, sites);
+  const queries = useMemo(() => visibleQueries(trial, role, sites, preScoped), [trial, role, sites, preScoped, revision]);
   const open = queries.filter(isOpen);
-  const items = new Set(queries.map(query => `${siteOf(query, sites)}/${query.subject}/${query.form}/${query.field}`)).size;
-  const shownSites = scopedSites(role, trial, sites).length;
+  const items = new Set(queries.map(query => `${siteOf(query, scopeSites)}/${query.subject}/${query.form}/${query.field}`)).size;
+  const shownSites = scopeSites.length;
 
   return (
     <article className="activity-card query-summary-card">
@@ -134,7 +138,7 @@ function buildTree(queries: EdcQuery[], sites: EdcSite[]): TreeNode {
   return root;
 }
 
-export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
+export default function QueryTree({ trial, role, sites, preScoped = false, onOpenItem }: Props) {
   const [queries, setQueries] = useState<EdcQuery[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [statusFilter, setStatusFilter] = useState("open");
@@ -144,11 +148,11 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
   const cardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const refresh = () => setQueries(visibleQueries(trial, role, sites));
+    const refresh = () => setQueries(visibleQueries(trial, role, sites, preScoped));
     refresh();
     window.addEventListener("wyx:queries-changed", refresh);
     return () => window.removeEventListener("wyx:queries-changed", refresh);
-  }, [trial, role, sites]);
+  }, [trial, role, sites, preScoped]);
 
   useEffect(() => { setWorkingId(""); }, [trial, role]);
   useEffect(() => {
@@ -166,7 +170,8 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
     });
   }, [queries, statusFilter, search]);
 
-  const tree = useMemo(() => buildTree(filtered, sites), [filtered, sites]);
+  const tree = useMemo(() => buildTree(filtered, preScoped ? sites : scopedSites(role, trial, sites)), [filtered, sites, preScoped, role, trial]);
+  const scopeCount = (preScoped ? sites : scopedSites(role, trial, sites)).length;
   const selected = queries.find(query => query.id === selectedId) || null;
   const working = workingId ? queries.find(query => query.id === workingId) || null : null;
   const canRespond = Boolean(working && isOpen(working) && role === "crc");
@@ -227,7 +232,7 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
             <div>
               <p className="app-eyebrow">Working query · {working.id} · {working.status}</p>
               <h2>{working.field}</h2>
-              <p>{scopeLabel(role, scopedSites(role, trial, sites).length)} · {trial}</p>
+              <p>{scopeLabel(role, scopeCount)} · {trial}</p>
             </div>
             <button type="button" className="query-back-tree" onClick={returnToTree}>← Back to query tree</button>
           </div>
@@ -279,7 +284,7 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
         <>
           <div className="card-head">
             <div>
-              <p className="app-eyebrow">{scopeLabel(role, scopedSites(role, trial, sites).length)} · {trial}</p>
+              <p className="app-eyebrow">{scopeLabel(role, scopeCount)} · {trial}</p>
               <h2>Query tree</h2>
               <p>Study → site → subject → form → item. Select a query to work on it. Only items inside your assigned scope are listed.</p>
             </div>

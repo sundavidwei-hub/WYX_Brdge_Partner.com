@@ -727,3 +727,5 @@
 .crc-nav-branch .tree-count{display:none}
 .crc-source-note{display:block;margin-top:10px;color:var(--appmuted);font-size:9px;line-height:1.5;letter-spacing:.02em}
 .crc-source-error{color:#b4462f}
+.crc-cra-sites{margin-top:26px}
+.crc-site-name{display:block;margin-top:2px;color:var(--appmuted);font-size:9px}
