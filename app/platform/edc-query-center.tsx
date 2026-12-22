@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EdcSite } from "./edc-navigation";
 import { advanceItemQuery, canCreateQueries, closeItemQuery, nextQueryStatus, readQueries, respondToQuery, type EdcQuery } from "./edc-item-query";
-import { baseTrialName } from "./platform-access";
+import { baseTrialName, displaySubjectId } from "./platform-access";
 
 type QueryItem = { site?: string; subject: string; visit?: string; form: string };
 
@@ -209,7 +209,7 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
     return (
       <details className="query-branch" open={depth < 4}>
         <summary>
-          <span>{branch.label}</span>
+          <span>{displaySubjectId(branch.label, trial)}</span>
           <em>{branchCount(branch)} quer{branchCount(branch) === 1 ? "y" : "ies"}</em>
         </summary>
         <div className="query-branch-body">
@@ -244,7 +244,7 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
                 <div><dt>Priority</dt><dd>{working.priority}</dd></div>
                 <div><dt>Site</dt><dd>{working.site || "—"}</dd></div>
                 <div><dt>Visit</dt><dd>{working.visit || "—"}</dd></div>
-                <div><dt>Subject</dt><dd>{working.subject}</dd></div>
+                <div><dt>Subject</dt><dd>{displaySubjectId(working.subject, trial)}</dd></div>
                 <div><dt>Form</dt><dd>{working.form}</dd></div>
                 <div><dt>Opened</dt><dd>{working.createdAt ? new Date(working.createdAt).toLocaleString() : "—"}</dd></div>
                 <div><dt>Updated</dt><dd>{working.updatedAt ? new Date(working.updatedAt).toLocaleString() : "—"}</dd></div>
@@ -307,7 +307,7 @@ export default function QueryTree({ trial, role, sites, onOpenItem }: Props) {
                   <dl className="query-detail-meta">
                     <div><dt>Site</dt><dd>{selected.site || "—"}</dd></div>
                     <div><dt>Visit</dt><dd>{selected.visit || "—"}</dd></div>
-                    <div><dt>Subject</dt><dd>{selected.subject}</dd></div>
+                    <div><dt>Subject</dt><dd>{displaySubjectId(selected.subject, trial)}</dd></div>
                     <div><dt>Form</dt><dd>{selected.form}</dd></div>
                     <div><dt>Priority</dt><dd>{selected.priority}</dd></div>
                     <div><dt>Opened</dt><dd>{selected.createdAt ? new Date(selected.createdAt).toLocaleString() : "—"}</dd></div>

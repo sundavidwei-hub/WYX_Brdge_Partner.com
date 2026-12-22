@@ -249,6 +249,19 @@ export function migrateTrialKeysFromAudit(): void {
   }
 }
 
+/**
+ * Display the EAL- subject prefix under the study's current name. Keys and
+ * server records stay on the original EAL identity; only the visible label is
+ * rewritten, so site scoping and query matching are unaffected.
+ */
+export function displaySubjectId(subjectId: string, displayTrial: string): string {
+  if (!/^EAL-/i.test(subjectId)) return subjectId;
+  const base = baseTrialName(displayTrial);
+  if (base !== "EAL-HCC-001") return subjectId;
+  const shown = renamedTrialName(base);
+  return `${shown}-${subjectId.slice(4)}`;
+}
+
 /** Resolve a trial name forward through the admin rename audit. */
 export function renamedTrialName(trial: string): string {
   if (typeof window === "undefined") return trial;

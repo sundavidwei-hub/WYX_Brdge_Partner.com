@@ -30,6 +30,34 @@ export type CrcIpEvent = {
   event_at: string;
 };
 
+export type CrcDataEntryVisit = {
+  subject_id: string;
+  visit_name: string;
+  visit_date: string;
+  entered_at: string | null;
+  entered_by: string | null;
+  days_to_entry: number | null;
+  on_time: boolean | null;
+};
+
+export type CrcAeEvent = {
+  ae_id: number;
+  subject_id: string;
+  term: string;
+  serious: boolean;
+  reportable: boolean;
+  grade: string;
+  onset_date: string;
+};
+
+export type CrcLabKit = {
+  serial_number: string;
+  direction: "RECEIVED" | "ISSUED";
+  event_at: string;
+  expiration_date: string;
+  actor: string | null;
+};
+
 export type CrcSupportSite = {
   site_code: string;
   sdv: {
@@ -44,6 +72,26 @@ export type CrcSupportSite = {
     dispensed_subjects: number;
     accountability_records: number;
     events: CrcIpEvent[];
+  };
+  dataEntry: {
+    visits_due: number;
+    entered_within_window: number;
+    entered_late: number;
+    pending: number;
+    percent: number;
+    visits: CrcDataEntryVisit[];
+  };
+  ae: {
+    total: number;
+    sae: number;
+    reportable_sae: number;
+    events: CrcAeEvent[];
+  };
+  labKits: {
+    received: number;
+    issued: number;
+    on_hand: number;
+    events: CrcLabKit[];
   };
 };
 
@@ -60,6 +108,17 @@ export type CrcSupportData = {
     kits_on_hand: number;
     dispensed_subjects: number;
     accountability_records: number;
+    visits_due: number;
+    entered_within_window: number;
+    entered_late: number;
+    pending: number;
+    data_entry_percent: number;
+    ae_total: number;
+    sae_total: number;
+    reportable_sae: number;
+    lab_kits_received: number;
+    lab_kits_issued: number;
+    lab_kits_on_hand: number;
   };
 };
 

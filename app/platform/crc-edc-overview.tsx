@@ -4,25 +4,37 @@
  * CRC EDC site workspace.
  *
  * Enrollment figures and the swimming plot come from the site-scoped EDC
- * navigation tree. SDV percentages and IP accountability figures are read from
- * the server-authoritative CTMS SQLite source through useCrcSupport — they are
- * no longer derived from a client-side hash. Queries remain the real EDC
- * item-level query summary. Every figure is site scoped; no patient data.
+ * navigation tree. Compliance, SDV, AE/SAE, IP accountability and lab-kit
+ * figures are read from the server-authoritative CTMS SQLite source through
+ * useCrcSupport — none are derived in the browser. Queries remain the real
+ * EDC item-level query summary. Every figure is site scoped; no patient data.
  */
 
 import type { EdcSite } from "./edc-navigation";
 import { QuerySummaryCard, scopeLabel } from "./edc-query-center";
 import type { CrcSupportData } from "./crc-support";
+import { displaySubjectId } from "./platform-access";
 
-export const CRC_INSIGHTS = ["Enrollment", "SDV Summary", "Queries", "IP Accountability"] as const;
+export const CRC_INSIGHTS = [
+  "Enrollment",
+  "Data entry summary",
+  "SDV summary",
+  "Queries",
+  "AE/SAE",
+  "IP accountability",
+  "Lab kits",
+] as const;
 export type CrcInsight = (typeof CRC_INSIGHTS)[number];
 
-/** Full labels shown in the left navigation pane; keys stay stable for routing. */
+/** Short labels used in the left navigation pane. */
 export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
-  Enrollment: "Enrollment / swimming plot",
-  "SDV Summary": "Source data verification (SDV) summary",
-  Queries: "Data queries summary",
-  "IP Accountability": "Investigational product (IP) accountability",
+  Enrollment: "Enrollment",
+  "Data entry summary": "Data entry summary",
+  "SDV summary": "SDV summary",
+  Queries: "Queries",
+  "AE/SAE": "AE\\SAE",
+  "IP accountability": "IP accountability",
+  "Lab kits": "Lab kits",
 };
 
 type SubjectView = {
@@ -61,7 +73,7 @@ function subjectViews(sites: EdcSite[]): SubjectView[] {
   return rows;
 }
 
-function SwimLanes({ rows, compact = false }: { rows: SubjectView[]; compact?: boolean }) {
+function SwimLanes({ rows, compact = false, trial }: { rows: SubjectView[]; compact?: boolean; trial?: string }) {
   const active = rows.filter((row) => row.active);
   if (!active.length) return <p className="crc-empty">No active subjects in your assigned site.</p>;
   const width = 520;
@@ -88,7 +100,7 @@ function SwimLanes({ rows, compact = false }: { rows: SubjectView[]; compact?: b
           const color = row.status === "On Treatment" ? "#0b657b" : "#58d2c6";
           return (
             <g key={row.id}>
-              <text x={labelWidth - 8} y={y + (compact ? 9 : 13)} textAnchor="end" fontSize={compact ? 8 : 10} fill="#16333d">{row.id}</text>
+              <text x={labelWidth - 8} y={y + (compact ? 9 : 13)} textAnchor="end" fontSize={compact ? 8 : 10} fill="#16333d">{trial ? displaySubjectId(row.id, trial) : row.id}</text>
               <rect x={labelWidth} y={y + 2} width={barWidth} height={compact ? 8 : 13} rx="2" fill={color} />
               <text x={labelWidth + barWidth + 5} y={y + (compact ? 9 : 13)} fontSize={compact ? 8 : 10} fill="#718187">D{row.day}</text>
             </g>
@@ -124,10 +136,10 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
   const screenFailures = icfSigned - enrolled;
   const scope = scopeLabel(role, sites.length);
 
-  const sdv = support?.summary;
-  const ip = support?.summary;
-  const sdpPercent = sdv?.percent ?? 0;
-  const kits = ip?.kits_on_hand ?? 0;
+  const supportSummary = support?.summary;
+  const sdvPercent = supportSummary?.percent ?? 0;
+  const entryPercent = supportSummary?.data_entry_percent ?? 0;
+  const kits = supportSummary?.kits_on_hand ?? 0;
 
   return (
     <article className="document-only crc-edc-overview">
@@ -135,12 +147,13 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
         <div>
           <p className="app-eyebrow">EDC overview · {scope}</p>
           <h1>{trial} · Site workspace</h1>
-          <p>Consent, verification, data queries and investigational product at your assigned site. Select a panel to open its working log.</p>
+          <p>Consent, data entry, verification, safety, queries and investigational product at your assigned site. Select a panel to open its working log.</p>
         </div>
         <span className="crc-scope-chip">{sites.map((site) => site.code).join(", ") || "No site assigned"}</span>
       </header>
 
       <div className="crc-overview-grid">
+        {/* Row 1, left — ICF / enrollment (unchanged definition). */}
         <button type="button" className="crc-overview-card" onClick={() => onOpen("Enrollment")}>
           <div className="card-head"><div><p className="app-eyebrow">Enrollment</p><h2>ICF to enrollment</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
@@ -148,33 +161,72 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
             <span><b>{enrolled}</b><small>Enrolled / active</small></span>
             <span><b>{screenFailures}</b><small>Screen failures</small></span>
           </div>
-          <SwimLanes rows={rows} compact />
+          <SwimLanes rows={rows} compact trial={trial} />
           <small className="crc-card-foot">ICF signed includes subjects in screening. Screen failures = ICF signed − enrolled/active. Swimming plot shows treated subjects.</small>
         </button>
 
-        <button type="button" className="crc-overview-card" onClick={() => onOpen("SDV Summary")}>
-          <div className="card-head"><div><p className="app-eyebrow">Source data verification</p><h2>SDV summary</h2></div><span>Open →</span></div>
-          <div className="crc-metric-pair">
-            <span><b>{sdpPercent}%</b><small>CRFs verified</small></span>
-            <span><b>{sdv?.pending_crfs ?? "—"}</b><small>Pending</small></span>
-            <span><b>{sdv ? (sdv.verified_crfs + sdv.pending_crfs) : "—"}</b><small>CRFs</small></span>
-          </div>
-          <div className="crc-progress"><i style={{ width: `${sdpPercent}%` }} /></div>
-          <SourceNote support={support} loading={supportLoading} error={supportError} />
-        </button>
+        {/* Row 1, right — data entry and SDV summary, paired as one block. */}
+        <div className="crc-overview-card crc-paired-card">
+          <button type="button" className="crc-half-card" onClick={() => onOpen("Data entry summary")}>
+            <div className="card-head"><div><p className="app-eyebrow">Data entry · compliance</p><h2>Data entry summary</h2></div><span>Open →</span></div>
+            <div className="crc-metric-pair">
+              <span><b>{entryPercent}%</b><small>Within 5 days</small></span>
+              <span><b>{supportSummary?.entered_within_window ?? "—"}</b><small>On time</small></span>
+              <span><b>{supportSummary?.visits_due ?? "—"}</b><small>Visits due</small></span>
+            </div>
+            <div className="crc-progress"><i style={{ width: `${entryPercent}%` }} /></div>
+            <small className="crc-card-foot">All studies: visit data must be entered within 5 days after the visit.</small>
+          </button>
+          <button type="button" className="crc-half-card" onClick={() => onOpen("SDV summary")}>
+            <div className="card-head"><div><p className="app-eyebrow">Source data verification</p><h2>SDV summary</h2></div><span>Open →</span></div>
+            <div className="crc-metric-pair">
+              <span><b>{sdvPercent}%</b><small>CRFs verified</small></span>
+              <span><b>{supportSummary?.pending_crfs ?? "—"}</b><small>Pending</small></span>
+              <span><b>{supportSummary ? (supportSummary.verified_crfs + supportSummary.pending_crfs) : "—"}</b><small>CRFs</small></span>
+            </div>
+            <div className="crc-progress"><i style={{ width: `${sdvPercent}%` }} /></div>
+            <SourceNote support={support} loading={supportLoading} error={supportError} />
+          </button>
+        </div>
 
+        {/* Row 2, left — real EDC item-level queries. */}
         <div className="crc-overview-card crc-query-card" onClick={() => onOpen("Queries")}>
           <QuerySummaryCard trial={trial} role={role} sites={sites} onOpen={() => onOpen("Queries")} />
         </div>
 
-        <button type="button" className="crc-overview-card" onClick={() => onOpen("IP Accountability")}>
+        {/* Row 2, right — AE / SAE, with reportable SAE inside SAE inside AE. */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("AE/SAE")}>
+          <div className="card-head"><div><p className="app-eyebrow">Safety · site level</p><h2>AE\SAE</h2></div><span>Open →</span></div>
+          <div className="crc-metric-pair">
+            <span><b>{supportSummary?.ae_total ?? "—"}</b><small>AE</small></span>
+            <span><b>{supportSummary?.sae_total ?? "—"}</b><small>SAE</small></span>
+            <span><b>{supportSummary?.reportable_sae ?? "—"}</b><small>Reportable SAE</small></span>
+          </div>
+          <small className="crc-card-foot">SAE is included in AE; reportable SAE is included in SAE.</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+        </button>
+
+        {/* Row 3, left — IP accountability. */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("IP accountability")}>
           <div className="card-head"><div><p className="app-eyebrow">Investigational product</p><h2>IP accountability</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
             <span><b>{kits}</b><small>Kits on hand</small></span>
-            <span><b>{ip?.dispensed_subjects ?? "—"}</b><small>Dispensed to subjects</small></span>
-            <span><b>{ip?.accountability_records ?? "—"}</b><small>Accountability records</small></span>
+            <span><b>{supportSummary?.dispensed_subjects ?? "—"}</b><small>Dispensed to subjects</small></span>
+            <span><b>{supportSummary?.accountability_records ?? "—"}</b><small>Accountability records</small></span>
           </div>
           <div className="crc-ip-rail">{["Receipt", "Storage", "Dispensing", "Return"].map((stage) => <span key={stage}>{stage}</span>)}</div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+        </button>
+
+        {/* Row 3, right — site-level lab kits (in / out, serial number, expiry). */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("Lab kits")}>
+          <div className="card-head"><div><p className="app-eyebrow">Laboratory supplies · site level</p><h2>Lab kits</h2></div><span>Open →</span></div>
+          <div className="crc-metric-pair">
+            <span><b>{supportSummary?.lab_kits_received ?? "—"}</b><small>Received</small></span>
+            <span><b>{supportSummary?.lab_kits_issued ?? "—"}</b><small>Issued</small></span>
+            <span><b>{supportSummary?.lab_kits_on_hand ?? "—"}</b><small>On hand</small></span>
+          </div>
+          <small className="crc-card-foot">Serial numbers and expiration dates are retained per kit. Site-level totals; calculation can be refined.</small>
           <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
       </div>
@@ -190,25 +242,27 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
   const enrolled = rows.filter((row) => row.enrolled).length;
   const screenFailures = icfSigned - enrolled;
   const scope = scopeLabel(role, sites.length);
-  const title = insight;
-  const sdvSites = support?.sites || [];
-  const allEvents = sdvSites.flatMap((site) => site.ip.events.map((event) => ({ ...event, site_code: site.site_code })));
+  const supportSites = support?.sites || [];
+  const allIpEvents = supportSites.flatMap((site) => site.ip.events.map((event) => ({ ...event, site_code: site.site_code })));
+  const allEntries = supportSites.flatMap((site) => site.dataEntry.visits.map((row) => ({ ...row, site_code: site.site_code })));
+  const allAe = supportSites.flatMap((site) => site.ae.events.map((row) => ({ ...row, site_code: site.site_code })));
+  const allKits = supportSites.flatMap((site) => site.labKits.events.map((row) => ({ ...row, site_code: site.site_code })));
 
   return (
     <article className="document-only crc-insight-workpage">
       <header className="crc-detail-head">
-        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{title}</h1><p>{trial} · working log</p></div>
+        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{CRC_INSIGHT_LABELS[insight].replace("\\", "")}</h1><p>{trial} · working log</p></div>
         <button onClick={onBack}>← Back to EDC overview</button>
       </header>
 
       {insight === "Enrollment" && (
         <section className="crc-detail-section">
           <div className="crc-section-head"><h2>Subject enrollment log</h2><span>{icfSigned} ICF signed · {enrolled} enrolled/active · {screenFailures} screen failure{screenFailures === 1 ? "" : "s"}</span></div>
-          <SwimLanes rows={rows} />
+          <SwimLanes rows={rows} trial={trial} />
           <div className="crc-table-wrap"><table className="crc-table">
             <thead><tr><th>Site</th><th>Subject</th><th>Status</th><th>ICF signed</th><th>Disposition</th><th>On treatment</th><th>Study day</th></tr></thead>
             <tbody>{rows.map((row) => <tr key={row.id}>
-              <td>{row.site}</td><td>{row.id}</td><td>{row.status}</td>
+              <td>{row.site}</td><td>{displaySubjectId(row.id, trial)}</td><td>{row.status}</td>
               <td>{row.icfSigned ? "Yes" : "No"}</td>
               <td>{row.enrolled ? "Enrolled / active" : "Screen failure"}</td>
               <td>{row.active ? "Yes" : "No"}</td><td>D{row.day}</td>
@@ -218,15 +272,34 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
         </section>
       )}
 
-      {insight === "SDV Summary" && (
+      {insight === "Data entry summary" && (
         <section className="crc-detail-section">
-          <div className="crc-section-head"><h2>Source data verification log</h2><span>{sdvSites.length} site{sdvSites.length === 1 ? "" : "s"} · server records</span></div>
+          <div className="crc-section-head"><h2>Data entry compliance log</h2><span>{support?.summary.entered_within_window ?? 0}/{support?.summary.visits_due ?? 0} visits within 5 days · {support?.summary.data_entry_percent ?? 0}%</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          <div className="crc-table-wrap"><table className="crc-table">
+            <thead><tr><th>Site</th><th>Subject</th><th>Visit</th><th>Visit date</th><th>Entered at</th><th>Days</th><th>Compliance</th></tr></thead>
+            <tbody>{allEntries.map((row, index) => <tr key={`${row.site_code}/${row.subject_id}/${row.visit_name}/${index}`}>
+              <td>{row.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td><td>{row.visit_name}</td><td>{row.visit_date}</td>
+              <td>{row.entered_at ? row.entered_at.slice(0, 10) : "—"}</td>
+              <td>{row.days_to_entry === null ? "—" : row.days_to_entry}</td>
+              <td><span className={`crc-status-chip ${row.on_time === true ? "ok" : row.on_time === false ? "late" : "pending"}`}>
+                {row.on_time === true ? "On time" : row.on_time === false ? "Late" : "Pending"}
+              </span></td>
+            </tr>)}</tbody>
+          </table></div>
+          <small className="crc-card-foot">Rule applied to all studies: each visit must be entered within 5 days after the visit date. Compliance = visits entered on time ÷ visits due.</small>
+        </section>
+      )}
+
+      {insight === "SDV summary" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>Source data verification log</h2><span>{supportSites.length} site{supportSites.length === 1 ? "" : "s"} · server records</span></div>
           <SourceNote support={support} loading={supportLoading} error={supportError} />
           <div className="crc-table-wrap"><table className="crc-table">
             <thead><tr><th>Site</th><th>Subject</th><th>CRFs</th><th>Verified</th><th>Pending</th><th>Completion</th></tr></thead>
-            <tbody>{sdvSites.flatMap((site) => site.sdv.subjects.map((row) => (
+            <tbody>{supportSites.flatMap((site) => site.sdv.subjects.map((row) => (
               <tr key={`${site.site_code}/${row.subject_id}`}>
-                <td>{site.site_code}</td><td>{row.subject_id}</td><td>{row.total_crfs}</td>
+                <td>{site.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td><td>{row.total_crfs}</td>
                 <td>{row.verified_crfs}</td><td>{row.pending_crfs}</td>
                 <td><span className="crc-row-progress"><i style={{ width: `${row.percent}%` }} /></span>{row.percent}%</td>
               </tr>
@@ -235,19 +308,50 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
         </section>
       )}
 
-      {insight === "IP Accountability" && (
+      {insight === "AE/SAE" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>AE / SAE log</h2><span>{support?.summary.ae_total ?? 0} AE · {support?.summary.sae_total ?? 0} SAE · {support?.summary.reportable_sae ?? 0} reportable SAE</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          <div className="crc-table-wrap"><table className="crc-table">
+            <thead><tr><th>Site</th><th>Subject</th><th>Term</th><th>Grade</th><th>SAE</th><th>Reportable SAE</th><th>Onset</th></tr></thead>
+            <tbody>{allAe.map((row) => <tr key={`${row.site_code}/${row.ae_id}`}>
+              <td>{row.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td><td>{row.term}</td><td>{row.grade}</td>
+              <td>{row.serious ? "Yes" : "No"}</td>
+              <td>{row.reportable ? "Yes" : "No"}</td><td>{row.onset_date}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <small className="crc-card-foot">Reportable SAE is included within SAE; SAE is included within AE. Each event is a persisted, attributable record.</small>
+        </section>
+      )}
+
+      {insight === "IP accountability" && (
         <section className="crc-detail-section">
           <div className="crc-section-head"><h2>Site IP accountability log</h2><span>{support?.summary.accountability_records ?? 0} attributable records</span></div>
           <SourceNote support={support} loading={supportLoading} error={supportError} />
           <div className="crc-ip-rail expanded">{["Receipt", "Storage", "Dispensing", "Return", "Quarantine", "Disposition"].map((stage) => <span key={stage}>{stage}</span>)}</div>
           <div className="crc-table-wrap"><table className="crc-table">
             <thead><tr><th>Site</th><th>Date</th><th>Subject</th><th>Kit</th><th>Stage</th><th>Actor</th><th>Signed by</th></tr></thead>
-            <tbody>{allEvents.map((event) => <tr key={event.event_id}>
-              <td>{event.site_code}</td><td>{event.event_at}</td><td>{event.subject_id || "—"}</td>
+            <tbody>{allIpEvents.map((event) => <tr key={`${event.site_code}/${event.event_id}`}>
+              <td>{event.site_code}</td><td>{event.event_at}</td><td>{event.subject_id ? displaySubjectId(event.subject_id, trial) : "—"}</td>
               <td>{event.kit_id}</td><td>{event.stage}</td><td>{event.actor}</td><td>{event.signed_by || "—"}</td>
             </tr>)}</tbody>
           </table></div>
           <small className="crc-card-foot">Each receipt, storage, dispensing and return entry is a persisted, attributable record.</small>
+        </section>
+      )}
+
+      {insight === "Lab kits" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>Site lab kit log</h2><span>{support?.summary.lab_kits_received ?? 0} received · {support?.summary.lab_kits_issued ?? 0} issued · {support?.summary.lab_kits_on_hand ?? 0} on hand</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          <div className="crc-table-wrap"><table className="crc-table">
+            <thead><tr><th>Site</th><th>Serial number</th><th>Direction</th><th>Date</th><th>Expiration date</th><th>Actor</th></tr></thead>
+            <tbody>{allKits.map((row, index) => <tr key={`${row.site_code}/${row.serial_number}/${index}`}>
+              <td>{row.site_code}</td><td>{row.serial_number}</td><td>{row.direction}</td>
+              <td>{row.event_at}</td><td>{row.expiration_date}</td><td>{row.actor || "—"}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <small className="crc-card-foot">Site-level lab kit movement with retained serial numbers and expiration dates. Aggregation rules can be refined.</small>
         </section>
       )}
     </article>

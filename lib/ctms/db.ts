@@ -170,6 +170,43 @@ CREATE TABLE IF NOT EXISTS edc_support_meta (
   meta_key   VARCHAR(100) PRIMARY KEY,
   meta_value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS data_entry_record (
+  entry_id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  subject_id        VARCHAR(100) NOT NULL,
+  visit_name        VARCHAR(255) NOT NULL,
+  visit_date        TEXT NOT NULL,
+  entered_at        TEXT,
+  entered_by        VARCHAR(100),
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS data_entry_scope_idx ON data_entry_record(trial_code, site_code);
+CREATE TABLE IF NOT EXISTS ae_record (
+  ae_id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  subject_id        VARCHAR(100) NOT NULL,
+  term              VARCHAR(255) NOT NULL,
+  serious           INTEGER NOT NULL DEFAULT 0,
+  reportable        INTEGER NOT NULL DEFAULT 0,
+  grade             VARCHAR(20),
+  onset_date        TEXT NOT NULL,
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ae_scope_idx ON ae_record(trial_code, site_code);
+CREATE TABLE IF NOT EXISTS lab_kit (
+  kit_id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  serial_number     VARCHAR(100) NOT NULL,
+  direction         TEXT CHECK (direction IN ('RECEIVED','ISSUED')) NOT NULL,
+  event_at          TEXT NOT NULL,
+  expiration_date   TEXT NOT NULL,
+  actor             VARCHAR(100),
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lab_kit_scope_idx ON lab_kit(trial_code, site_code);
 `;
 
 function dateDaysAgo(days: number): string {
@@ -523,6 +560,86 @@ function seedEdcSupport(db: DatabaseSync): void {
   db.prepare("INSERT INTO edc_support_meta (meta_key,meta_value) VALUES (?,?)").run("seeded", "1");
 }
 
+/**
+ * Second-wave CRC support records: data-entry compliance, AE/SAE and lab kits.
+ * A separate marker is used so databases already carrying the first-wave seed
+ * receive these rows exactly once without overwriting later writes.
+ */
+function seedEdcSupportV2(db: DatabaseSync): void {
+  const hash = (value: string) => {
+    let result = 0;
+    for (let i = 0; i < value.length; i += 1) result = (result * 31 + value.charCodeAt(i)) | 0;
+    return Math.abs(result);
+  };
+  const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const isoStampDaysAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
+  const insertEntry = db.prepare(
+    `INSERT INTO data_entry_record (trial_code,site_code,subject_id,visit_name,visit_date,entered_at,entered_by,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  );
+  const insertAe = db.prepare(
+    `INSERT INTO ae_record (trial_code,site_code,subject_id,term,serious,reportable,grade,onset_date,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+  );
+  const insertKit = db.prepare(
+    `INSERT INTO lab_kit (trial_code,site_code,serial_number,direction,event_at,expiration_date,actor,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?)`,
+  );
+
+  const entryVisits = ["Screening", "Cycle 1 Day 1", "Cycle 1 Day 15", "Cycle 2 Day 1", "Cycle 3 Day 1"];
+  const aeTerms = ["Headache", "Nausea", "Fatigue", "Neutropenia", "Pyrexia", "Elevated ALT", "Rash"];
+  const seriousTerms = ["Neutropenia", "Pyrexia", "Elevated ALT"];
+
+  for (const [trialCode, sites] of Object.entries(EDC_SUPPORT_SEED)) {
+    for (const site of sites) {
+      const siteNum = hash(site.code) % 97;
+      const actor = `CRC-${String(siteNum).padStart(2, "0")}`;
+      for (const subject of site.subjects) {
+        const subjectSeed = hash(`${site.code}/${subject.id}`);
+        // Data entry: all studies use the same 5-day window after the visit.
+        // A deterministic subset is on time, some are late, a few still pending.
+        entryVisits.forEach((visit, index) => {
+          const visitDate = isoDaysAgo(60 - index * 12);
+          const roll = (subjectSeed + index * 17) % 10;
+          const enteredAt = roll === 9 ? null : isoDaysAgo(60 - index * 12 - (roll < 7 ? 2 : 8));
+          insertEntry.run(
+            trialCode, site.code, subject.id, visit, visitDate,
+            enteredAt, enteredAt ? actor : null, isoStampDaysAgo(3 + index),
+          );
+        });
+
+        // AE / SAE: reportable SAE is a strict subset of SAE, which is a strict
+        // subset of all AEs. Every event stays attributable to the subject.
+        const aeCount = 1 + (subjectSeed % 3);
+        for (let index = 0; index < aeCount; index += 1) {
+          const serious = seriousTerms.includes(aeTerms[(subjectSeed + index) % aeTerms.length]) && (subjectSeed + index) % 2 === 0;
+          const reportable = serious && (subjectSeed + index) % 4 === 2;
+          insertAe.run(
+            trialCode, site.code, subject.id,
+            aeTerms[(subjectSeed + index) % aeTerms.length],
+            serious ? 1 : 0, reportable ? 1 : 0,
+            serious ? "3" : "1", isoDaysAgo(20 + index * 6), isoStampDaysAgo(5 + index),
+          );
+        }
+      }
+
+      // Lab kits: site-level receipts and issuances with serial and expiry.
+      const kitCount = 3 + (hash(`${trialCode}/${site.code}/lab`) % 3);
+      for (let kit = 0; kit < kitCount; kit += 1) {
+        const serial = `LAB-${String(siteNum).padStart(2, "0")}-${String(hash(`${site.code}/lab/${kit}`) % 900 + 100)}`;
+        const receivedAt = isoDaysAgo(50 - kit * 5);
+        const expiration = new Date(Date.now() + (180 + kit * 30) * 86_400_000).toISOString().slice(0, 10);
+        insertKit.run(trialCode, site.code, serial, "RECEIVED", receivedAt, expiration, actor, isoStampDaysAgo(8 + kit));
+        if (kit % 2 === 0) {
+          insertKit.run(trialCode, site.code, serial, "ISSUED", isoDaysAgo(42 - kit * 5), expiration, actor, isoStampDaysAgo(7 + kit));
+        }
+      }
+    }
+  }
+  db.prepare("INSERT INTO edc_support_meta (meta_key,meta_value) VALUES (?,?)").run("seeded_v2", "1");
+}
+
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return rows.some((row) => row.name === column);
@@ -606,6 +723,19 @@ export function getDb(): DatabaseSync {
     db.exec("BEGIN");
     try {
       seedEdcSupport(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  const supportV2Seeded = db.prepare("SELECT meta_value FROM edc_support_meta WHERE meta_key='seeded_v2'").get() as
+    | { meta_value: string }
+    | undefined;
+  if (!supportV2Seeded) {
+    db.exec("BEGIN");
+    try {
+      seedEdcSupportV2(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

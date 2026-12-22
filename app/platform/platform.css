@@ -683,6 +683,18 @@
 .crc-overview-card .card-head h2{margin-top:4px}
 .crc-query-card{padding:0}
 .crc-query-card .query-summary-card{margin:0;border:0}
+.crc-paired-card{padding:0;cursor:default;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--appline)}
+.crc-half-card{background:#fff;border:0;padding:20px;text-align:left;color:var(--appink);cursor:pointer;min-width:0}
+.crc-half-card:hover{background:#f6faf8}
+.crc-half-card .card-head>span{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--appmuted)}
+.crc-half-card .card-head h2{margin-top:4px}
+.crc-half-card .crc-metric-pair{grid-template-columns:repeat(2,1fr);margin:12px 0}
+.crc-half-card .crc-metric-pair span{padding:9px}
+.crc-half-card .crc-metric-pair b{font-size:19px}
+.crc-status-chip{display:inline-block;padding:4px 7px;font-size:9px;font-weight:700;letter-spacing:.04em}
+.crc-status-chip.ok{background:#e5f2ef;color:#147184}
+.crc-status-chip.late{background:#fff0ed;color:#c94f3f}
+.crc-status-chip.pending{background:#f3f4f2;color:#687b80}
 .crc-metric-pair{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--appline);border:1px solid var(--appline);margin:16px 0}
 .crc-metric-pair span{background:#fbfdfc;padding:12px}
 .crc-metric-pair b{display:block;font:400 24px Georgia,serif}
@@ -706,9 +718,12 @@
 .crc-table td{border-top:1px solid var(--appline);padding:10px 12px;color:var(--appink)}
 .crc-table tbody tr:nth-child(even){background:#fafcfb}
 @media(max-width:900px){.crc-overview-grid{grid-template-columns:1fr}.crc-overview-head,.crc-detail-head{align-items:flex-start;flex-direction:column}.crc-ip-rail.expanded{grid-template-columns:repeat(3,1fr)}}
-/* Full labels wrap instead of ellipsing; names sit four spaces right of Overview. */
-.app-side nav .crc-nav-row{grid-template-columns:28px minmax(0,1fr);height:36px;font-size:10px}
-.crc-nav-row .tree-name{margin-left:11px;line-height:1.15;white-space:normal;overflow:visible;text-overflow:clip}
-.crc-nav-row .tree-count{display:none}
+/* CRC workspace folder: click the caret to fold/unfold all seven entries. */
+.app-side nav .crc-folder-row{grid-template-columns:16px 20px minmax(0,1fr) auto;height:34px;font-size:10px;color:#cbd9db}
+.app-side nav .crc-folder-row:hover{background:#102f3a;color:#fff}
+.crc-nav-branch{margin-left:10px;padding-left:9px;border-left:1px solid #294651}
+.app-side nav .crc-nav-branch .tree-row{grid-template-columns:28px minmax(0,1fr);height:34px;font-size:10px}
+.crc-nav-branch .tree-name{margin-left:11px;line-height:1.15;white-space:normal;overflow:visible;text-overflow:clip}
+.crc-nav-branch .tree-count{display:none}
 .crc-source-note{display:block;margin-top:10px;color:var(--appmuted);font-size:9px;line-height:1.5;letter-spacing:.02em}
 .crc-source-error{color:#b4462f}

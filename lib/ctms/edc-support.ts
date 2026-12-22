@@ -28,6 +28,34 @@ export type IpEventRow = {
   event_at: string;
 };
 
+export type DataEntryVisitRow = {
+  subject_id: string;
+  visit_name: string;
+  visit_date: string;
+  entered_at: string | null;
+  entered_by: string | null;
+  days_to_entry: number | null;
+  on_time: boolean | null;
+};
+
+export type AeEventRow = {
+  ae_id: number;
+  subject_id: string;
+  term: string;
+  serious: boolean;
+  reportable: boolean;
+  grade: string;
+  onset_date: string;
+};
+
+export type LabKitRow = {
+  serial_number: string;
+  direction: "RECEIVED" | "ISSUED";
+  event_at: string;
+  expiration_date: string;
+  actor: string | null;
+};
+
 export type EdcSupportSite = {
   site_code: string;
   sdv: {
@@ -42,6 +70,26 @@ export type EdcSupportSite = {
     dispensed_subjects: number;
     accountability_records: number;
     events: IpEventRow[];
+  };
+  dataEntry: {
+    visits_due: number;
+    entered_within_window: number;
+    entered_late: number;
+    pending: number;
+    percent: number;
+    visits: DataEntryVisitRow[];
+  };
+  ae: {
+    total: number;
+    sae: number;
+    reportable_sae: number;
+    events: AeEventRow[];
+  };
+  labKits: {
+    received: number;
+    issued: number;
+    on_hand: number;
+    events: LabKitRow[];
   };
 };
 
@@ -58,6 +106,17 @@ export type EdcSupportPayload = {
     kits_on_hand: number;
     dispensed_subjects: number;
     accountability_records: number;
+    visits_due: number;
+    entered_within_window: number;
+    entered_late: number;
+    pending: number;
+    data_entry_percent: number;
+    ae_total: number;
+    sae_total: number;
+    reportable_sae: number;
+    lab_kits_received: number;
+    lab_kits_issued: number;
+    lab_kits_on_hand: number;
   };
 };
 
@@ -135,6 +194,9 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
       site_code: code,
       sdv: { total_crfs: 0, verified_crfs: 0, pending_crfs: 0, percent: 0, subjects: [] },
       ip: { kits_on_hand: 0, dispensed_subjects: 0, accountability_records: 0, events: [] },
+      dataEntry: { visits_due: 0, entered_within_window: 0, entered_late: 0, pending: 0, percent: 0, visits: [] },
+      ae: { total: 0, sae: 0, reportable_sae: 0, events: [] },
+      labKits: { received: 0, issued: 0, on_hand: 0, events: [] },
     });
   }
 
@@ -178,6 +240,82 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     ) as IpEventRow[];
   }
 
+  // Second-wave records: data-entry compliance (5-day window), AE/SAE and lab kits.
+  // The 5-day rule applies to every study in the same way.
+  for (const site of bySite.values()) {
+    const entries = all(
+      `SELECT subject_id,visit_name,visit_date,entered_at,entered_by
+       FROM data_entry_record WHERE trial_code=? AND site_code=?
+       ORDER BY visit_date, subject_id`,
+      trialCode,
+      site.site_code,
+    ) as {
+      subject_id: string;
+      visit_name: string;
+      visit_date: string;
+      entered_at: string | null;
+      entered_by: string | null;
+    }[];
+    for (const row of entries) {
+      const due = new Date(`${row.visit_date}T00:00:00Z`).getTime();
+      const entered = row.entered_at ? new Date(`${row.entered_at.slice(0, 10)}T00:00:00Z`).getTime() : null;
+      const days = entered === null ? null : Math.round((entered - due) / 86_400_000);
+      const onTime = days === null ? null : days >= 0 && days <= 5;
+      site.dataEntry.visits.push({
+        subject_id: row.subject_id,
+        visit_name: row.visit_name,
+        visit_date: row.visit_date,
+        entered_at: row.entered_at,
+        entered_by: row.entered_by,
+        days_to_entry: days,
+        on_time: onTime,
+      });
+      site.dataEntry.visits_due += 1;
+      if (onTime === true) site.dataEntry.entered_within_window += 1;
+      else if (onTime === false) site.dataEntry.entered_late += 1;
+      else site.dataEntry.pending += 1;
+    }
+    site.dataEntry.percent = percent(site.dataEntry.entered_within_window, site.dataEntry.visits_due);
+
+    const aeRows = all(
+      `SELECT ae_id,subject_id,term,serious,reportable,grade,onset_date
+       FROM ae_record WHERE trial_code=? AND site_code=? ORDER BY onset_date DESC, ae_id DESC`,
+      trialCode,
+      site.site_code,
+    ) as {
+      ae_id: number;
+      subject_id: string;
+      term: string;
+      serious: number;
+      reportable: number;
+      grade: string;
+      onset_date: string;
+    }[];
+    site.ae.events = aeRows.map((row) => ({
+      ae_id: Number(row.ae_id),
+      subject_id: row.subject_id,
+      term: row.term,
+      serious: Boolean(row.serious),
+      reportable: Boolean(row.reportable),
+      grade: row.grade,
+      onset_date: row.onset_date,
+    }));
+    site.ae.total = aeRows.length;
+    site.ae.sae = aeRows.filter((row) => row.serious === 1).length;
+    site.ae.reportable_sae = aeRows.filter((row) => row.reportable === 1).length;
+
+    const kitRows = all(
+      `SELECT serial_number,direction,event_at,expiration_date,actor
+       FROM lab_kit WHERE trial_code=? AND site_code=? ORDER BY event_at DESC, kit_id DESC`,
+      trialCode,
+      site.site_code,
+    ) as LabKitRow[];
+    site.labKits.events = kitRows;
+    site.labKits.received = kitRows.filter((row) => row.direction === "RECEIVED").length;
+    site.labKits.issued = kitRows.filter((row) => row.direction === "ISSUED").length;
+    site.labKits.on_hand = site.labKits.received - site.labKits.issued;
+  }
+
   const sites = Array.from(bySite.values());
   const summary = {
     total_crfs: sites.reduce((sum, site) => sum + site.sdv.total_crfs, 0),
@@ -187,8 +325,20 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     kits_on_hand: sites.reduce((sum, site) => sum + site.ip.kits_on_hand, 0),
     dispensed_subjects: sites.reduce((sum, site) => sum + site.ip.dispensed_subjects, 0),
     accountability_records: sites.reduce((sum, site) => sum + site.ip.accountability_records, 0),
+    visits_due: sites.reduce((sum, site) => sum + site.dataEntry.visits_due, 0),
+    entered_within_window: sites.reduce((sum, site) => sum + site.dataEntry.entered_within_window, 0),
+    entered_late: sites.reduce((sum, site) => sum + site.dataEntry.entered_late, 0),
+    pending: sites.reduce((sum, site) => sum + site.dataEntry.pending, 0),
+    data_entry_percent: 0,
+    ae_total: sites.reduce((sum, site) => sum + site.ae.total, 0),
+    sae_total: sites.reduce((sum, site) => sum + site.ae.sae, 0),
+    reportable_sae: sites.reduce((sum, site) => sum + site.ae.reportable_sae, 0),
+    lab_kits_received: sites.reduce((sum, site) => sum + site.labKits.received, 0),
+    lab_kits_issued: sites.reduce((sum, site) => sum + site.labKits.issued, 0),
+    lab_kits_on_hand: sites.reduce((sum, site) => sum + site.labKits.on_hand, 0),
   };
   summary.percent = percent(summary.verified_crfs, summary.total_crfs);
+  summary.data_entry_percent = percent(summary.entered_within_window, summary.visits_due);
 
   return {
     trial_code: trialCode,
