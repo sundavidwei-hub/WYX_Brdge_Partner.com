@@ -3,9 +3,9 @@
 /**
  * CRC / CRA EDC workspace.
  *
- * CRC works at one assigned site; CRA uses the identical seven panels across
- * every assigned site, so figures aggregate over the scoped site list and
- * each detail log keeps its Site column. Enrollment figures and the swimming
+ * CRC works at one assigned site; CRA renders the identical overview and
+ * seven panels, with every figure aggregated over the assigned site list and
+ * each detail log keeping its Site column. Enrollment figures and the swimming
  * plot come from the site-scoped EDC navigation tree. Compliance, SDV, AE/SAE,
  * IP accountability and lab-kit figures are read from the server-authoritative
  * CTMS SQLite source through useCrcSupport — none are derived in the browser.
@@ -137,7 +137,6 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
   const icfSigned = rows.filter((row) => row.icfSigned).length;
   const enrolled = rows.filter((row) => row.enrolled).length;
   const screenFailures = icfSigned - enrolled;
-  const isCra = role === "cra";
   const scope = scopeLabel(role, sites.length);
 
   const supportSummary = support?.summary;
@@ -150,10 +149,8 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
       <header className="crc-overview-head">
         <div>
           <p className="app-eyebrow">EDC overview · {scope}</p>
-          <h1>{trial} · {isCra ? "CRA workspace" : "Site workspace"}</h1>
-          <p>{isCra
-            ? "Consent, data entry, verification, safety, queries and investigational product aggregated across every assigned site. Select a panel to open its working log."
-            : "Consent, data entry, verification, safety, queries and investigational product at your assigned site. Select a panel to open its working log."}</p>
+          <h1>{trial} · Site workspace</h1>
+          <p>Consent, data entry, verification, safety, queries and investigational product at your assigned {sites.length > 1 ? "sites" : "site"}. Select a panel to open its working log.</p>
         </div>
         <span className="crc-scope-chip">{sites.map((site) => site.code).join(", ") || "No site assigned"}</span>
       </header>
@@ -237,30 +234,6 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
         </button>
       </div>
 
-      {isCra && sites.length > 1 && (
-        <section className="crc-detail-section crc-cra-sites">
-          <div className="crc-section-head"><h2>Assigned sites</h2><span>{sites.length} sites in scope · figures above are their sum</span></div>
-          <div className="crc-table-wrap"><table className="crc-table">
-            <thead><tr><th>Site</th><th>ICF signed</th><th>Enrolled / active</th><th>Data entry on time</th><th>SDV complete</th><th>AE / SAE</th><th>Kits on hand</th></tr></thead>
-            <tbody>{sites.map((site) => {
-              const siteRows = rows.filter((row) => row.site === site.code);
-              const siteSupport = support?.sites.find((item) => item.site_code === site.code);
-              const siteIcf = siteRows.filter((row) => row.icfSigned).length;
-              const siteEnrolled = siteRows.filter((row) => row.enrolled).length;
-              return <tr key={site.code}>
-                <td>{site.code}<small className="crc-site-name">{site.name}</small></td>
-                <td>{siteIcf}</td>
-                <td>{siteEnrolled}</td>
-                <td>{siteSupport ? `${siteSupport.dataEntry.percent}%` : "—"}</td>
-                <td>{siteSupport ? `${siteSupport.sdv.percent}%` : "—"}</td>
-                <td>{siteSupport ? `${siteSupport.ae.total} / ${siteSupport.ae.sae}` : "—"}</td>
-                <td>{siteSupport ? siteSupport.ip.kits_on_hand : "—"}</td>
-              </tr>;
-            })}</tbody>
-          </table></div>
-          <small className="crc-card-foot">CRA figures cover every assigned site; open any panel to see its per-site rows.</small>
-        </section>
-      )}
     </article>
   );
 }
