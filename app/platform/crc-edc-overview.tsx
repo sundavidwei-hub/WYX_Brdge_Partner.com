@@ -16,14 +16,14 @@
 import type { EdcSite } from "./edc-navigation";
 import { QuerySummaryCard, scopeLabel } from "./edc-query-center";
 import type { CrcSupportData } from "./crc-support";
-import { displaySubjectId } from "./platform-access";
+import { displaySubjectId, isOncologyTrial } from "./platform-access";
 
 export const CRC_INSIGHTS = [
   "Enrollment",
   "Data entry summary",
-  "SDV summary",
   "Queries",
   "AE/SAE",
+  "Efficacy",
   "Protocol Deviation",
   "IP accountability",
   "Lab kits",
@@ -34,9 +34,9 @@ export type CrcInsight = (typeof CRC_INSIGHTS)[number];
 export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
   Enrollment: "Enrollment",
   "Data entry summary": "Data entry summary",
-  "SDV summary": "SDV summary",
   Queries: "Queries",
   "AE/SAE": "AE\\SAE",
+  Efficacy: "Efficacy",
   "Protocol Deviation": "Protocol Deviation",
   "IP accountability": "IP accountability",
   "Lab kits": "Lab kits",
@@ -140,11 +140,12 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
   const enrolled = rows.filter((row) => row.enrolled).length;
   const screenFailures = icfSigned - enrolled;
   const scope = scopeLabel(role, sites.length);
+  const oncology = isOncologyTrial(trial);
 
   const supportSummary = support?.summary;
-  const sdvPercent = supportSummary?.percent ?? 0;
   const entryPercent = supportSummary?.data_entry_percent ?? 0;
   const kits = supportSummary?.kits_on_hand ?? 0;
+  const efficacyAvailable = supportSummary?.efficacy_available ?? false;
 
   return (
     <article className="document-only crc-edc-overview">
@@ -170,29 +171,18 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
           <small className="crc-card-foot">ICF signed includes subjects in screening. Screen failures = ICF signed − enrolled/active. Swimming plot shows treated subjects.</small>
         </button>
 
-        {/* Row 1, right — data entry and SDV summary, paired as one block. */}
-        <div className="crc-overview-card crc-paired-card">
-          <button type="button" className="crc-half-card" onClick={() => onOpen("Data entry summary")}>
-            <div className="card-head"><div><p className="app-eyebrow">Data entry · compliance</p><h2>Data entry summary</h2></div><span>Open →</span></div>
-            <div className="crc-metric-pair">
-              <span><b>{entryPercent}%</b><small>Within 5 days</small></span>
-              <span><b>{supportSummary?.entered_within_window ?? "—"}</b><small>On time</small></span>
-              <span><b>{supportSummary?.visits_due ?? "—"}</b><small>Visits due</small></span>
-            </div>
-            <div className="crc-progress"><i style={{ width: `${entryPercent}%` }} /></div>
-            <small className="crc-card-foot">All studies: visit data must be entered within 5 days after the visit.</small>
-          </button>
-          <button type="button" className="crc-half-card" onClick={() => onOpen("SDV summary")}>
-            <div className="card-head"><div><p className="app-eyebrow">Source data verification</p><h2>SDV summary</h2></div><span>Open →</span></div>
-            <div className="crc-metric-pair">
-              <span><b>{sdvPercent}%</b><small>CRFs verified</small></span>
-              <span><b>{supportSummary?.pending_crfs ?? "—"}</b><small>Pending</small></span>
-              <span><b>{supportSummary ? (supportSummary.verified_crfs + supportSummary.pending_crfs) : "—"}</b><small>CRFs</small></span>
-            </div>
-            <div className="crc-progress"><i style={{ width: `${sdvPercent}%` }} /></div>
-            <SourceNote support={support} loading={supportLoading} error={supportError} />
-          </button>
-        </div>
+        {/* Row 1, right — data entry compliance (SDV summary removed). */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("Data entry summary")}>
+          <div className="card-head"><div><p className="app-eyebrow">Data entry · compliance</p><h2>Data entry summary</h2></div><span>Open →</span></div>
+          <div className="crc-metric-pair">
+            <span><b>{entryPercent}%</b><small>Within 5 days</small></span>
+            <span><b>{supportSummary?.entered_within_window ?? "—"}</b><small>On time</small></span>
+            <span><b>{supportSummary?.visits_due ?? "—"}</b><small>Visits due</small></span>
+          </div>
+          <div className="crc-progress"><i style={{ width: `${entryPercent}%` }} /></div>
+          <small className="crc-card-foot">All studies: visit data must be entered within 5 days after the visit.</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+        </button>
 
         {/* Row 2, left — real EDC item-level queries. */}
         <div className="crc-overview-card crc-query-card" onClick={() => onOpen("Queries")}>
@@ -211,7 +201,19 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
           <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
 
-        {/* Row 3, left — protocol deviations, placed before IP accountability. */}
+        {/* Row 3, left — efficacy: tumor assessment for oncology trials, generic otherwise. */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("Efficacy")}>
+          <div className="card-head"><div><p className="app-eyebrow">{oncology ? "Tumor assessment" : "Efficacy"} · {scope}</p><h2>Efficacy</h2></div><span>Open →</span></div>
+          <div className="crc-metric-pair">
+            <span><b>{efficacyAvailable ? `${supportSummary?.efficacy_orr_pct ?? 0}%` : "—"}</b><small>ORR</small></span>
+            <span><b>{efficacyAvailable ? supportSummary?.efficacy_assessable ?? 0 : "—"}</b><small>Assessable</small></span>
+            <span><b>{efficacyAvailable ? supportSummary?.efficacy_responders ?? 0 : "—"}</b><small>Responders</small></span>
+          </div>
+          <small className="crc-card-foot">{oncology ? "RECIST best response from tumor assessments: ORR = CR + PR ÷ assessable subjects." : "Non-oncology study: no tumor assessment data; general efficacy summary."}</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+        </button>
+
+        {/* Row 3, right — protocol deviations, placed before IP accountability. */}
         <button type="button" className="crc-overview-card" onClick={() => onOpen("Protocol Deviation")}>
           <div className="card-head"><div><p className="app-eyebrow">Compliance · site level</p><h2>Protocol Deviation</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
@@ -266,11 +268,14 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
   const allAe = supportSites.flatMap((site) => site.ae.events.map((row) => ({ ...row, site_code: site.site_code })));
   const allKits = supportSites.flatMap((site) => site.labKits.events.map((row) => ({ ...row, site_code: site.site_code })));
   const allDeviations = supportSites.flatMap((site) => site.protocolDeviation.events.map((row) => ({ ...row, site_code: site.site_code })));
+  const allEfficacySubjects = supportSites.flatMap((site) => site.efficacy.subjects.map((row) => ({ ...row, site_code: site.site_code })));
+  const oncology = isOncologyTrial(trial);
+  const efficacyAvailable = support?.summary.efficacy_available ?? false;
 
   return (
     <article className="document-only crc-insight-workpage">
       <header className="crc-detail-head">
-        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{CRC_INSIGHT_LABELS[insight].replace("\\", "")}</h1><p>{trial} · working log</p></div>
+        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{insight === "Efficacy" ? (oncology ? "Tumor assessment" : "Efficacy") : CRC_INSIGHT_LABELS[insight].replace("\\", "")}</h1><p>{trial} · working log</p></div>
         <button onClick={onBack}>← Back to EDC overview</button>
       </header>
 
@@ -310,23 +315,6 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
         </section>
       )}
 
-      {insight === "SDV summary" && (
-        <section className="crc-detail-section">
-          <div className="crc-section-head"><h2>Source data verification log</h2><span>{supportSites.length} site{supportSites.length === 1 ? "" : "s"} · server records</span></div>
-          <SourceNote support={support} loading={supportLoading} error={supportError} />
-          <div className="crc-table-wrap"><table className="crc-table">
-            <thead><tr><th>Site</th><th>Subject</th><th>CRFs</th><th>Verified</th><th>Pending</th><th>Completion</th></tr></thead>
-            <tbody>{supportSites.flatMap((site) => site.sdv.subjects.map((row) => (
-              <tr key={`${site.site_code}/${row.subject_id}`}>
-                <td>{site.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td><td>{row.total_crfs}</td>
-                <td>{row.verified_crfs}</td><td>{row.pending_crfs}</td>
-                <td><span className="crc-row-progress"><i style={{ width: `${row.percent}%` }} /></span>{row.percent}%</td>
-              </tr>
-            )))}</tbody>
-          </table></div>
-        </section>
-      )}
-
       {insight === "AE/SAE" && (
         <section className="crc-detail-section">
           <div className="crc-section-head"><h2>AE / SAE log</h2><span>{support?.summary.ae_total ?? 0} AE · {support?.summary.sae_total ?? 0} SAE · {support?.summary.reportable_sae ?? 0} reportable SAE</span></div>
@@ -340,6 +328,26 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
             </tr>)}</tbody>
           </table></div>
           <small className="crc-card-foot">Reportable SAE is included within SAE; SAE is included within AE. Each event is a persisted, attributable record.</small>
+        </section>
+      )}
+
+      {insight === "Efficacy" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>{oncology ? "Tumor assessment log" : "Efficacy log"}</h2><span>{efficacyAvailable ? `${support?.summary.efficacy_total_subjects ?? 0} subjects · ${support?.summary.efficacy_assessable ?? 0} assessable · ORR ${support?.summary.efficacy_orr_pct ?? 0}% · CBR ${support?.summary.efficacy_cbr_pct ?? 0}%` : "No efficacy data for this study"}</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          {efficacyAvailable ? (
+            <div className="crc-table-wrap"><table className="crc-table">
+              <thead><tr><th>Site</th><th>Subject</th><th>Arm</th><th>Best response</th><th>Change from baseline</th><th>PFS (months)</th><th>DoR (months)</th></tr></thead>
+              <tbody>{allEfficacySubjects.map((row) => <tr key={`${row.site_code}/${row.subject_id}`}>
+                <td>{row.site_code}</td><td>{row.subject_id}</td><td>{row.arm || "—"}</td>
+                <td><span className={`crc-status-chip ${row.best_response === "CR" || row.best_response === "PR" ? "ok" : row.best_response === "PD" ? "late" : "pending"}`}>{row.best_response}</span></td>
+                <td>{row.best_pct_change === null ? "—" : `${row.best_pct_change > 0 ? "+" : ""}${row.best_pct_change}%`}</td>
+                <td>{row.pfs_months === null ? "—" : row.pfs_months}</td>
+                <td>{row.dor_months === null ? "—" : row.dor_months}</td>
+              </tr>)}</tbody>
+            </table></div>
+          ) : <p className="crc-empty">This study is not a tumor trial, so no tumor assessment records are available. The panel stays as Efficacy for general trial-level response metrics.</p>}
+          <small className="crc-card-foot">{oncology ? "Tumor assessment and RECIST best response read from the shared CTMS efficacy source (tumor_assessment / efficacy_subject)." : "Efficacy is shown without tumor assessment because this is not an oncology trial."}</small>
         </section>
       )}
 

@@ -58,6 +58,36 @@ export type CrcLabKit = {
   actor: string | null;
 };
 
+export type CrcEfficacySubject = {
+  subject_id: string;
+  site_id: string;
+  arm: string | null;
+  best_response: string;
+  best_pct_change: number | null;
+  pfs_months: number | null;
+  dor_months: number | null;
+  assessable: boolean;
+};
+
+export type CrcEfficacySite = {
+  available: boolean;
+  trial_id: string | null;
+  data_cutoff: string | null;
+  summary: {
+    total_subjects: number;
+    assessable: number;
+    cr_count: number;
+    pr_count: number;
+    sd_count: number;
+    pd_count: number;
+    orr_pct: number;
+    cbr_pct: number;
+    median_pfs_months: number | null;
+    median_dor_months: number | null;
+  } | null;
+  subjects: CrcEfficacySubject[];
+};
+
 export type CrcProtocolDeviation = {
   deviation_id: number;
   subject_id: string;
@@ -112,6 +142,7 @@ export type CrcSupportSite = {
     closed: number;
     events: CrcProtocolDeviation[];
   };
+  efficacy: CrcEfficacySite;
 };
 
 export type CrcSupportData = {
@@ -141,6 +172,14 @@ export type CrcSupportData = {
     deviations_total: number;
     deviations_major: number;
     deviations_open: number;
+    efficacy_available: boolean;
+    efficacy_total_subjects: number;
+    efficacy_assessable: number;
+    efficacy_responders: number;
+    efficacy_orr_pct: number;
+    efficacy_cbr_pct: number;
+    efficacy_median_pfs_months: number | null;
+    efficacy_median_dor_months: number | null;
   };
 };
 

@@ -1,5 +1,6 @@
 import { all } from "./db";
-import { EDC_SUPPORT_SEED } from "./edc-support-seed";
+import { EDC_SUPPORT_SEED, EDC_EFFICACY_MAP } from "./edc-support-seed";
+import { buildEfficacy } from "./efficacy";
 
 /**
  * Server-authoritative read model for the CRC site workspace.
@@ -56,6 +57,36 @@ export type LabKitRow = {
   actor: string | null;
 };
 
+export type EfficacySubjectRow = {
+  subject_id: string;
+  site_id: string;
+  arm: string | null;
+  best_response: string;
+  best_pct_change: number | null;
+  pfs_months: number | null;
+  dor_months: number | null;
+  assessable: boolean;
+};
+
+export type EfficacySiteData = {
+  available: boolean;
+  trial_id: string | null;
+  data_cutoff: string | null;
+  summary: {
+    total_subjects: number;
+    assessable: number;
+    cr_count: number;
+    pr_count: number;
+    sd_count: number;
+    pd_count: number;
+    orr_pct: number;
+    cbr_pct: number;
+    median_pfs_months: number | null;
+    median_dor_months: number | null;
+  } | null;
+  subjects: EfficacySubjectRow[];
+};
+
 export type ProtocolDeviationRow = {
   deviation_id: number;
   subject_id: string;
@@ -110,6 +141,7 @@ export type EdcSupportSite = {
     closed: number;
     events: ProtocolDeviationRow[];
   };
+  efficacy: EfficacySiteData;
 };
 
 export type EdcSupportPayload = {
@@ -139,6 +171,14 @@ export type EdcSupportPayload = {
     deviations_total: number;
     deviations_major: number;
     deviations_open: number;
+    efficacy_available: boolean;
+    efficacy_total_subjects: number;
+    efficacy_assessable: number;
+    efficacy_responders: number;
+    efficacy_orr_pct: number;
+    efficacy_cbr_pct: number;
+    efficacy_median_pfs_months: number | null;
+    efficacy_median_dor_months: number | null;
   };
 };
 
@@ -158,6 +198,31 @@ type IpAgg = {
 
 function percent(verified: number, total: number): number {
   return total > 0 ? Math.round((verified / total) * 100) : 0;
+}
+
+type EfficacySummary = NonNullable<EfficacySiteData["summary"]>;
+
+function efficacyNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function efficacyNumberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function efficacySummary(raw: Record<string, unknown>): EfficacySummary {
+  return {
+    total_subjects: efficacyNumber(raw.total_subjects),
+    assessable: efficacyNumber(raw.assessable),
+    cr_count: efficacyNumber(raw.cr_count),
+    pr_count: efficacyNumber(raw.pr_count),
+    sd_count: efficacyNumber(raw.sd_count),
+    pd_count: efficacyNumber(raw.pd_count),
+    orr_pct: efficacyNumber(raw.orr_pct),
+    cbr_pct: efficacyNumber(raw.cbr_pct),
+    median_pfs_months: efficacyNumberOrNull(raw.median_pfs_months),
+    median_dor_months: efficacyNumberOrNull(raw.median_dor_months),
+  };
 }
 
 /** Case-insensitive intersection of the caller's sites with the trial's sites. */
@@ -220,6 +285,7 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
       ae: { total: 0, sae: 0, reportable_sae: 0, events: [] },
       labKits: { received: 0, issued: 0, on_hand: 0, events: [] },
       protocolDeviation: { total: 0, major: 0, minor: 0, open: 0, closed: 0, events: [] },
+      efficacy: { available: false, trial_id: null, data_cutoff: null, summary: null, subjects: [] },
     });
   }
 
@@ -368,9 +434,49 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     site.protocolDeviation.minor = deviationRows.filter((row) => row.severity === "MINOR").length;
     site.protocolDeviation.open = deviationRows.filter((row) => row.status === "OPEN").length;
     site.protocolDeviation.closed = deviationRows.filter((row) => row.status === "CLOSED").length;
+
+    // Oncology efficacy: read the existing tumor_assessment / efficacy_subject
+    // tables through the CTMS efficacy read model. Non-oncology trials have no
+    // mapping and report available=false so the UI falls back to "Efficacy".
+    const efficacyMap = EDC_EFFICACY_MAP[trialCode];
+    const ctmsSite = efficacyMap?.sites[site.site_code];
+    if (efficacyMap && ctmsSite) {
+      const result = buildEfficacy(
+        { trialId: efficacyMap.trialId, allowedSites: [ctmsSite], includeUnassessable: true },
+        "swimming",
+      );
+      site.efficacy = {
+        available: true,
+        trial_id: result.trial_id,
+        data_cutoff: result.data_cutoff,
+        summary: efficacySummary(result.summary),
+        subjects: result.subjects.map((subject) => ({
+          subject_id: subject.subject_id,
+          site_id: subject.site_id,
+          arm: subject.arm,
+          best_response: subject.best_response,
+          best_pct_change: subject.best_pct_change,
+          pfs_months: subject.pfs_months,
+          dor_months: subject.dor_months,
+          assessable: subject.assessable,
+        })),
+      };
+    }
   }
 
   const sites = Array.from(bySite.values());
+  const efficacyMap = EDC_EFFICACY_MAP[trialCode];
+  const scopeCtmsSites = efficacyMap
+    ? sites.map((site) => efficacyMap.sites[site.site_code]).filter((value): value is string => Boolean(value))
+    : [];
+  const overallEfficacy = efficacyMap && scopeCtmsSites.length
+    ? buildEfficacy(
+        { trialId: efficacyMap.trialId, allowedSites: scopeCtmsSites, includeUnassessable: true },
+        "swimming",
+      )
+    : null;
+  const overallSummary = overallEfficacy ? efficacySummary(overallEfficacy.summary) : null;
+
   const summary = {
     total_crfs: sites.reduce((sum, site) => sum + site.sdv.total_crfs, 0),
     verified_crfs: sites.reduce((sum, site) => sum + site.sdv.verified_crfs, 0),
@@ -393,6 +499,14 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     deviations_total: sites.reduce((sum, site) => sum + site.protocolDeviation.total, 0),
     deviations_major: sites.reduce((sum, site) => sum + site.protocolDeviation.major, 0),
     deviations_open: sites.reduce((sum, site) => sum + site.protocolDeviation.open, 0),
+    efficacy_available: Boolean(overallSummary),
+    efficacy_total_subjects: overallSummary?.total_subjects ?? 0,
+    efficacy_assessable: overallSummary?.assessable ?? 0,
+    efficacy_responders: overallSummary ? overallSummary.cr_count + overallSummary.pr_count : 0,
+    efficacy_orr_pct: overallSummary?.orr_pct ?? 0,
+    efficacy_cbr_pct: overallSummary?.cbr_pct ?? 0,
+    efficacy_median_pfs_months: overallSummary?.median_pfs_months ?? null,
+    efficacy_median_dor_months: overallSummary?.median_dor_months ?? null,
   };
   summary.percent = percent(summary.verified_crfs, summary.total_crfs);
   summary.data_entry_percent = percent(summary.entered_within_window, summary.visits_due);

@@ -58,3 +58,16 @@ export const EDC_SUPPORT_SEED: Record<string, SeedSite[]> = {
 };
 
 export const EDC_IP_STAGES = ["RECEIPT", "STORAGE", "DISPENSING", "RETURN", "QUARANTINE", "DISPOSITION"] as const;
+
+/**
+ * Oncology efficacy bridge: platform trial/site codes → CTMS trial/site IDs
+ * used by the efficacy tables (tumor_assessment / efficacy_subject).
+ * Only oncology trials appear here; non-oncology trials fall back to a plain
+ * "Efficacy" panel with no tumor-assessment data.
+ */
+export const EDC_EFFICACY_MAP: Record<string, { trialId: string; sites: Record<string, string> }> = {
+  "EAL-HCC-001": {
+    trialId: "TRIAL-001",
+    sites: { "Site 101": "SITE-003", "Site 102": "SITE-004", "Site 201": "SITE-005" },
+  },
+};

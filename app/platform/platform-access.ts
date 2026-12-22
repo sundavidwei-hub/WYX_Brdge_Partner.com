@@ -262,6 +262,11 @@ export function displaySubjectId(subjectId: string, displayTrial: string): strin
   return `${shown}-${subjectId.slice(4)}`;
 }
 
+/** Oncology trials carry tumor-assessment efficacy data; all others use generic efficacy. */
+export function isOncologyTrial(trial: string): boolean {
+  return baseTrialName(trial) === "EAL-HCC-001";
+}
+
 /** Resolve a trial name forward through the admin rename audit. */
 export function renamedTrialName(trial: string): string {
   if (typeof window === "undefined") return trial;
