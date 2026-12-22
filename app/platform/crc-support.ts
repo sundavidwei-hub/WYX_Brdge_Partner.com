@@ -58,6 +58,17 @@ export type CrcLabKit = {
   actor: string | null;
 };
 
+export type CrcProtocolDeviation = {
+  deviation_id: number;
+  subject_id: string;
+  category: string;
+  description: string;
+  severity: "MAJOR" | "MINOR";
+  status: "OPEN" | "CLOSED";
+  identified_date: string;
+  reported_by: string | null;
+};
+
 export type CrcSupportSite = {
   site_code: string;
   sdv: {
@@ -93,6 +104,14 @@ export type CrcSupportSite = {
     on_hand: number;
     events: CrcLabKit[];
   };
+  protocolDeviation: {
+    total: number;
+    major: number;
+    minor: number;
+    open: number;
+    closed: number;
+    events: CrcProtocolDeviation[];
+  };
 };
 
 export type CrcSupportData = {
@@ -119,6 +138,9 @@ export type CrcSupportData = {
     lab_kits_received: number;
     lab_kits_issued: number;
     lab_kits_on_hand: number;
+    deviations_total: number;
+    deviations_major: number;
+    deviations_open: number;
   };
 };
 

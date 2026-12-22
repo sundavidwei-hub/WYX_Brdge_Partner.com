@@ -56,6 +56,17 @@ export type LabKitRow = {
   actor: string | null;
 };
 
+export type ProtocolDeviationRow = {
+  deviation_id: number;
+  subject_id: string;
+  category: string;
+  description: string;
+  severity: "MAJOR" | "MINOR";
+  status: "OPEN" | "CLOSED";
+  identified_date: string;
+  reported_by: string | null;
+};
+
 export type EdcSupportSite = {
   site_code: string;
   sdv: {
@@ -91,6 +102,14 @@ export type EdcSupportSite = {
     on_hand: number;
     events: LabKitRow[];
   };
+  protocolDeviation: {
+    total: number;
+    major: number;
+    minor: number;
+    open: number;
+    closed: number;
+    events: ProtocolDeviationRow[];
+  };
 };
 
 export type EdcSupportPayload = {
@@ -117,6 +136,9 @@ export type EdcSupportPayload = {
     lab_kits_received: number;
     lab_kits_issued: number;
     lab_kits_on_hand: number;
+    deviations_total: number;
+    deviations_major: number;
+    deviations_open: number;
   };
 };
 
@@ -197,6 +219,7 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
       dataEntry: { visits_due: 0, entered_within_window: 0, entered_late: 0, pending: 0, percent: 0, visits: [] },
       ae: { total: 0, sae: 0, reportable_sae: 0, events: [] },
       labKits: { received: 0, issued: 0, on_hand: 0, events: [] },
+      protocolDeviation: { total: 0, major: 0, minor: 0, open: 0, closed: 0, events: [] },
     });
   }
 
@@ -314,6 +337,37 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     site.labKits.received = kitRows.filter((row) => row.direction === "RECEIVED").length;
     site.labKits.issued = kitRows.filter((row) => row.direction === "ISSUED").length;
     site.labKits.on_hand = site.labKits.received - site.labKits.issued;
+
+    const deviationRows = all(
+      `SELECT deviation_id,subject_id,category,description,severity,status,identified_date,reported_by
+       FROM protocol_deviation WHERE trial_code=? AND site_code=? ORDER BY identified_date DESC, deviation_id DESC`,
+      trialCode,
+      site.site_code,
+    ) as {
+      deviation_id: number;
+      subject_id: string;
+      category: string;
+      description: string;
+      severity: "MAJOR" | "MINOR";
+      status: "OPEN" | "CLOSED";
+      identified_date: string;
+      reported_by: string | null;
+    }[];
+    site.protocolDeviation.events = deviationRows.map((row) => ({
+      deviation_id: Number(row.deviation_id),
+      subject_id: row.subject_id,
+      category: row.category,
+      description: row.description,
+      severity: row.severity,
+      status: row.status,
+      identified_date: row.identified_date,
+      reported_by: row.reported_by,
+    }));
+    site.protocolDeviation.total = deviationRows.length;
+    site.protocolDeviation.major = deviationRows.filter((row) => row.severity === "MAJOR").length;
+    site.protocolDeviation.minor = deviationRows.filter((row) => row.severity === "MINOR").length;
+    site.protocolDeviation.open = deviationRows.filter((row) => row.status === "OPEN").length;
+    site.protocolDeviation.closed = deviationRows.filter((row) => row.status === "CLOSED").length;
   }
 
   const sites = Array.from(bySite.values());
@@ -336,6 +390,9 @@ export function buildEdcSupport(trialCode: string, allowedSites: string[]): EdcS
     lab_kits_received: sites.reduce((sum, site) => sum + site.labKits.received, 0),
     lab_kits_issued: sites.reduce((sum, site) => sum + site.labKits.issued, 0),
     lab_kits_on_hand: sites.reduce((sum, site) => sum + site.labKits.on_hand, 0),
+    deviations_total: sites.reduce((sum, site) => sum + site.protocolDeviation.total, 0),
+    deviations_major: sites.reduce((sum, site) => sum + site.protocolDeviation.major, 0),
+    deviations_open: sites.reduce((sum, site) => sum + site.protocolDeviation.open, 0),
   };
   summary.percent = percent(summary.verified_crfs, summary.total_crfs);
   summary.data_entry_percent = percent(summary.entered_within_window, summary.visits_due);

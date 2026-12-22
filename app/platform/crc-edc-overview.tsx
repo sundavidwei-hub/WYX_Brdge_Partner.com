@@ -4,10 +4,10 @@
  * CRC / CRA EDC workspace.
  *
  * CRC works at one assigned site; CRA renders the identical overview and
- * seven panels, with every figure aggregated over the assigned site list and
+ * eight panels, with every figure aggregated over the assigned site list and
  * each detail log keeping its Site column. Enrollment figures and the swimming
  * plot come from the site-scoped EDC navigation tree. Compliance, SDV, AE/SAE,
- * IP accountability and lab-kit figures are read from the server-authoritative
+ * protocol deviations, IP accountability and lab-kit figures are read from the server-authoritative
  * CTMS SQLite source through useCrcSupport — none are derived in the browser.
  * Queries remain the real EDC item-level query summary. Every figure is scoped
  * to the caller's assigned sites; no patient data.
@@ -24,6 +24,7 @@ export const CRC_INSIGHTS = [
   "SDV summary",
   "Queries",
   "AE/SAE",
+  "Protocol Deviation",
   "IP accountability",
   "Lab kits",
 ] as const;
@@ -36,6 +37,7 @@ export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
   "SDV summary": "SDV summary",
   Queries: "Queries",
   "AE/SAE": "AE\\SAE",
+  "Protocol Deviation": "Protocol Deviation",
   "IP accountability": "IP accountability",
   "Lab kits": "Lab kits",
 };
@@ -209,7 +211,19 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
           <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
 
-        {/* Row 3, left — IP accountability. */}
+        {/* Row 3, left — protocol deviations, placed before IP accountability. */}
+        <button type="button" className="crc-overview-card" onClick={() => onOpen("Protocol Deviation")}>
+          <div className="card-head"><div><p className="app-eyebrow">Compliance · site level</p><h2>Protocol Deviation</h2></div><span>Open →</span></div>
+          <div className="crc-metric-pair">
+            <span><b>{supportSummary?.deviations_total ?? "—"}</b><small>Deviations</small></span>
+            <span><b>{supportSummary?.deviations_major ?? "—"}</b><small>Major</small></span>
+            <span><b>{supportSummary?.deviations_open ?? "—"}</b><small>Open</small></span>
+          </div>
+          <small className="crc-card-foot">Major and minor deviations identified at your assigned site. Each deviation is a persisted, attributable record.</small>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+        </button>
+
+        {/* Row 3, right — IP accountability. */}
         <button type="button" className="crc-overview-card" onClick={() => onOpen("IP accountability")}>
           <div className="card-head"><div><p className="app-eyebrow">Investigational product</p><h2>IP accountability</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
@@ -221,7 +235,7 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
           <SourceNote support={support} loading={supportLoading} error={supportError} />
         </button>
 
-        {/* Row 3, right — site-level lab kits (in / out, serial number, expiry). */}
+        {/* Row 4, left — site-level lab kits (in / out, serial number, expiry). */}
         <button type="button" className="crc-overview-card" onClick={() => onOpen("Lab kits")}>
           <div className="card-head"><div><p className="app-eyebrow">Laboratory supplies · site level</p><h2>Lab kits</h2></div><span>Open →</span></div>
           <div className="crc-metric-pair">
@@ -251,6 +265,7 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
   const allEntries = supportSites.flatMap((site) => site.dataEntry.visits.map((row) => ({ ...row, site_code: site.site_code })));
   const allAe = supportSites.flatMap((site) => site.ae.events.map((row) => ({ ...row, site_code: site.site_code })));
   const allKits = supportSites.flatMap((site) => site.labKits.events.map((row) => ({ ...row, site_code: site.site_code })));
+  const allDeviations = supportSites.flatMap((site) => site.protocolDeviation.events.map((row) => ({ ...row, site_code: site.site_code })));
 
   return (
     <article className="document-only crc-insight-workpage">
@@ -325,6 +340,24 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
             </tr>)}</tbody>
           </table></div>
           <small className="crc-card-foot">Reportable SAE is included within SAE; SAE is included within AE. Each event is a persisted, attributable record.</small>
+        </section>
+      )}
+
+      {insight === "Protocol Deviation" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>Protocol deviation log</h2><span>{support?.summary.deviations_total ?? 0} deviations · {support?.summary.deviations_major ?? 0} major · {support?.summary.deviations_open ?? 0} open</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          <div className="crc-table-wrap"><table className="crc-table">
+            <thead><tr><th>Site</th><th>Subject</th><th>Category</th><th>Description</th><th>Severity</th><th>Status</th><th>Identified</th><th>Reported by</th></tr></thead>
+            <tbody>{allDeviations.map((row) => <tr key={`${row.site_code}/${row.deviation_id}`}>
+              <td>{row.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td><td>{row.category}</td>
+              <td>{row.description}</td>
+              <td><span className={`crc-status-chip ${row.severity === "MAJOR" ? "late" : "pending"}`}>{row.severity === "MAJOR" ? "Major" : "Minor"}</span></td>
+              <td><span className={`crc-status-chip ${row.status === "OPEN" ? "pending" : "ok"}`}>{row.status === "OPEN" ? "Open" : "Closed"}</span></td>
+              <td>{row.identified_date}</td><td>{row.reported_by || "—"}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <small className="crc-card-foot">Site-level protocol deviations from the CTMS source, classified as major or minor and tracked as open or closed.</small>
         </section>
       )}
 

@@ -207,6 +207,20 @@ CREATE TABLE IF NOT EXISTS lab_kit (
   edc_last_modified TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS lab_kit_scope_idx ON lab_kit(trial_code, site_code);
+CREATE TABLE IF NOT EXISTS protocol_deviation (
+  deviation_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_code        VARCHAR(100) NOT NULL,
+  site_code         VARCHAR(100) NOT NULL,
+  subject_id        VARCHAR(100) NOT NULL,
+  category          VARCHAR(255) NOT NULL,
+  description       TEXT NOT NULL,
+  severity          TEXT CHECK (severity IN ('MAJOR','MINOR')) NOT NULL,
+  status            TEXT CHECK (status IN ('OPEN','CLOSED')) NOT NULL,
+  identified_date   TEXT NOT NULL,
+  reported_by       VARCHAR(100),
+  edc_last_modified TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS protocol_deviation_scope_idx ON protocol_deviation(trial_code, site_code);
 `;
 
 function dateDaysAgo(days: number): string {
@@ -640,6 +654,55 @@ function seedEdcSupportV2(db: DatabaseSync): void {
   db.prepare("INSERT INTO edc_support_meta (meta_key,meta_value) VALUES (?,?)").run("seeded_v2", "1");
 }
 
+/**
+ * Third-wave CRC support records: protocol deviations. Site- and subject-level
+ * rows classified as major/minor and open/closed, seeded once so the Protocol
+ * Deviation panel is backed by the same persistent CTMS source as SDV/IP.
+ */
+function seedEdcSupportV3(db: DatabaseSync): void {
+  const hash = (value: string) => {
+    let result = 0;
+    for (let i = 0; i < value.length; i += 1) result = (result * 31 + value.charCodeAt(i)) | 0;
+    return Math.abs(result);
+  };
+  const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const isoStampDaysAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const insertDeviation = db.prepare(
+    `INSERT INTO protocol_deviation (trial_code,site_code,subject_id,category,description,severity,status,identified_date,reported_by,edc_last_modified)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  );
+  const deviations: [string, string][] = [
+    ["Informed consent", "ICF re-consent completed after the updated protocol version"],
+    ["Visit window", "Scheduled visit performed outside the protocol window"],
+    ["IP handling", "IP accountability log entry completed late"],
+    ["Laboratory procedure", "Central laboratory kit processed outside the protocol instruction"],
+    ["Data entry", "Visit data entered after the 5-day window"],
+    ["Protocol-specified assessment", "Required assessment not performed at the scheduled visit"],
+  ];
+
+  for (const [trialCode, sites] of Object.entries(EDC_SUPPORT_SEED)) {
+    for (const site of sites) {
+      const siteNum = hash(site.code) % 97;
+      const reporter = `CRC-${String(siteNum).padStart(2, "0")}`;
+      for (const subject of site.subjects) {
+        const subjectSeed = hash(`${site.code}/${subject.id}`);
+        const count = 1 + (subjectSeed % 2);
+        for (let index = 0; index < count; index += 1) {
+          const pick = (subjectSeed + index * 5) % deviations.length;
+          const [category, description] = deviations[pick];
+          const severity = (subjectSeed + index) % 3 === 0 ? "MAJOR" : "MINOR";
+          const status = (subjectSeed + index) % 2 === 0 ? "OPEN" : "CLOSED";
+          insertDeviation.run(
+            trialCode, site.code, subject.id, category, description, severity, status,
+            isoDaysAgo(9 + index * 11 + (subjectSeed % 8)), reporter, isoStampDaysAgo(4 + index),
+          );
+        }
+      }
+    }
+  }
+  db.prepare("INSERT INTO edc_support_meta (meta_key,meta_value) VALUES (?,?)").run("seeded_v3", "1");
+}
+
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return rows.some((row) => row.name === column);
@@ -736,6 +799,19 @@ export function getDb(): DatabaseSync {
     db.exec("BEGIN");
     try {
       seedEdcSupportV2(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  const supportV3Seeded = db.prepare("SELECT meta_value FROM edc_support_meta WHERE meta_key='seeded_v3'").get() as
+    | { meta_value: string }
+    | undefined;
+  if (!supportV3Seeded) {
+    db.exec("BEGIN");
+    try {
+      seedEdcSupportV3(db);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
