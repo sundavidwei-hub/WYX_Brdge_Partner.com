@@ -3,14 +3,17 @@
 /**
  * CRC / CRA EDC workspace.
  *
- * CRC works at one assigned site; CRA renders the identical overview and
- * eight panels, with every figure aggregated over the assigned site list and
- * each detail log keeping its Site column. Enrollment figures and the swimming
- * plot come from the site-scoped EDC navigation tree. Compliance, SDV, AE/SAE,
- * protocol deviations, IP accountability and lab-kit figures are read from the server-authoritative
- * CTMS SQLite source through useCrcSupport — none are derived in the browser.
- * Queries remain the real EDC item-level query summary. Every figure is scoped
- * to the caller's assigned sites; no patient data.
+ * CRC works at one assigned site and leads with Data Entry compliance; CRA
+ * renders the same eight-panel structure at assigned-site level, but leads
+ * with Data Source Data Verification (SDV rate compared to Data Entry) instead
+ * of Data Entry compliance. Every figure is aggregated over the assigned site
+ * list and each detail log keeps its Site column. Enrollment figures and the
+ * swimming plot come from the site-scoped EDC navigation tree. SDV, efficacy,
+ * AE/SAE, protocol deviations, IP accountability and lab-kit figures are read
+ * from the server-authoritative CTMS SQLite source through useCrcSupport —
+ * none are derived in the browser. Queries remain the real EDC item-level
+ * query summary. Every figure is scoped to the caller's assigned sites;
+ * no patient data.
  */
 
 import type { EdcSite } from "./edc-navigation";
@@ -28,12 +31,30 @@ export const CRC_INSIGHTS = [
   "IP accountability",
   "Lab kits",
 ] as const;
-export type CrcInsight = (typeof CRC_INSIGHTS)[number];
 
-/** Short labels used in the left navigation pane. */
-export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
+export const CRA_INSIGHTS = [
+  "Enrollment",
+  "SDV summary",
+  "Queries",
+  "AE/SAE",
+  "Efficacy",
+  "Protocol Deviation",
+  "IP accountability",
+  "Lab kits",
+] as const;
+
+export type CrcInsight = (typeof CRC_INSIGHTS)[number] | (typeof CRA_INSIGHTS)[number];
+export type EdcRoleInsight = (typeof CRC_INSIGHTS)[number] | (typeof CRA_INSIGHTS)[number];
+
+export function insightsForRole(role: string): readonly EdcRoleInsight[] {
+  return role === "cra" ? CRA_INSIGHTS : CRC_INSIGHTS;
+}
+
+/** Short labels used in the left navigation pane and detail headers. */
+export const EDC_INSIGHT_LABELS: Record<CrcInsight, string> = {
   Enrollment: "Enrollment",
   "Data entry summary": "Data entry summary",
+  "SDV summary": "SDV summary",
   Queries: "Queries",
   "AE/SAE": "AE\\SAE",
   Efficacy: "Efficacy",
@@ -41,6 +62,7 @@ export const CRC_INSIGHT_LABELS: Record<CrcInsight, string> = {
   "IP accountability": "IP accountability",
   "Lab kits": "Lab kits",
 };
+export const CRC_INSIGHT_LABELS = EDC_INSIGHT_LABELS;
 
 type SubjectView = {
   id: string;
@@ -144,6 +166,8 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
 
   const supportSummary = support?.summary;
   const entryPercent = supportSummary?.data_entry_percent ?? 0;
+  const sdvRate = supportSummary?.percent ?? 0;
+  const isCra = role === "cra";
   const kits = supportSummary?.kits_on_hand ?? 0;
   const efficacyAvailable = supportSummary?.efficacy_available ?? false;
 
@@ -153,7 +177,7 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
         <div>
           <p className="app-eyebrow">EDC overview · {scope}</p>
           <h1>{trial} · Site workspace</h1>
-          <p>Consent, data entry, verification, safety, queries and investigational product at your assigned {sites.length > 1 ? "sites" : "site"}. Select a panel to open its working log.</p>
+          <p>{isCra ? "Consent, source data verification, efficacy, safety, queries and investigational product" : "Consent, data entry, verification, safety, queries and investigational product"} at your assigned {sites.length > 1 ? "sites" : "site"}. Select a panel to open its working log.</p>
         </div>
         <span className="crc-scope-chip">{sites.map((site) => site.code).join(", ") || "No site assigned"}</span>
       </header>
@@ -171,18 +195,33 @@ export function CrcEdcOverview({ trial, role, sites, support, supportLoading, su
           <small className="crc-card-foot">ICF signed includes subjects in screening. Screen failures = ICF signed − enrolled/active. Swimming plot shows treated subjects.</small>
         </button>
 
-        {/* Row 1, right — data entry compliance (SDV summary removed). */}
-        <button type="button" className="crc-overview-card" onClick={() => onOpen("Data entry summary")}>
-          <div className="card-head"><div><p className="app-eyebrow">Data entry · compliance</p><h2>Data entry summary</h2></div><span>Open →</span></div>
-          <div className="crc-metric-pair">
-            <span><b>{entryPercent}%</b><small>Within 5 days</small></span>
-            <span><b>{supportSummary?.entered_within_window ?? "—"}</b><small>On time</small></span>
-            <span><b>{supportSummary?.visits_due ?? "—"}</b><small>Visits due</small></span>
-          </div>
-          <div className="crc-progress"><i style={{ width: `${entryPercent}%` }} /></div>
-          <small className="crc-card-foot">All studies: visit data must be entered within 5 days after the visit.</small>
-          <SourceNote support={support} loading={supportLoading} error={supportError} />
-        </button>
+        {isCra ? (
+          /* Row 1, right — CRA: Data Source Data Verification compared to Data Entry. */
+          <button type="button" className="crc-overview-card" onClick={() => onOpen("SDV summary")}>
+            <div className="card-head"><div><p className="app-eyebrow">Data Source Data Verification · vs Data Entry</p><h2>SDV summary</h2></div><span>Open →</span></div>
+            <div className="crc-metric-pair">
+              <span><b>{sdvRate}%</b><small>SDV rate</small></span>
+              <span><b>{supportSummary?.verified_crfs ?? "—"}</b><small>Verified CRFs</small></span>
+              <span><b>{supportSummary?.total_crfs ?? "—"}</b><small>Entered CRFs</small></span>
+            </div>
+            <div className="crc-progress"><i style={{ width: `${sdvRate}%` }} /></div>
+            <small className="crc-card-foot">SDV rate = source-verified CRFs ÷ CRFs entered in EDC (Data Entry). {supportSummary?.pending_crfs ?? 0} CRFs pending verification.</small>
+            <SourceNote support={support} loading={supportLoading} error={supportError} />
+          </button>
+        ) : (
+          /* Row 1, right — CRC: data entry compliance (5-day window). */
+          <button type="button" className="crc-overview-card" onClick={() => onOpen("Data entry summary")}>
+            <div className="card-head"><div><p className="app-eyebrow">Data entry · compliance</p><h2>Data entry summary</h2></div><span>Open →</span></div>
+            <div className="crc-metric-pair">
+              <span><b>{entryPercent}%</b><small>Within 5 days</small></span>
+              <span><b>{supportSummary?.entered_within_window ?? "—"}</b><small>On time</small></span>
+              <span><b>{supportSummary?.visits_due ?? "—"}</b><small>Visits due</small></span>
+            </div>
+            <div className="crc-progress"><i style={{ width: `${entryPercent}%` }} /></div>
+            <small className="crc-card-foot">All studies: visit data must be entered within 5 days after the visit.</small>
+            <SourceNote support={support} loading={supportLoading} error={supportError} />
+          </button>
+        )}
 
         {/* Row 2, left — real EDC item-level queries. */}
         <div className="crc-overview-card crc-query-card" onClick={() => onOpen("Queries")}>
@@ -268,6 +307,7 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
   const allAe = supportSites.flatMap((site) => site.ae.events.map((row) => ({ ...row, site_code: site.site_code })));
   const allKits = supportSites.flatMap((site) => site.labKits.events.map((row) => ({ ...row, site_code: site.site_code })));
   const allDeviations = supportSites.flatMap((site) => site.protocolDeviation.events.map((row) => ({ ...row, site_code: site.site_code })));
+  const allSdvSubjects = supportSites.flatMap((site) => site.sdv.subjects.map((row) => ({ ...row, site_code: site.site_code })));
   const allEfficacySubjects = supportSites.flatMap((site) => site.efficacy.subjects.map((row) => ({ ...row, site_code: site.site_code })));
   const oncology = isOncologyTrial(trial);
   const efficacyAvailable = support?.summary.efficacy_available ?? false;
@@ -275,9 +315,25 @@ export function CrcInsightDetail({ insight, trial, role, sites, support, support
   return (
     <article className="document-only crc-insight-workpage">
       <header className="crc-detail-head">
-        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{insight === "Efficacy" ? (oncology ? "Tumor assessment" : "Efficacy") : CRC_INSIGHT_LABELS[insight].replace("\\", "")}</h1><p>{trial} · working log</p></div>
+        <div><p className="app-eyebrow">EDC · {scope}</p><h1>{insight === "Efficacy" ? (oncology ? "Tumor assessment" : "Efficacy") : EDC_INSIGHT_LABELS[insight].replace("\\", "")}</h1><p>{trial} · working log</p></div>
         <button onClick={onBack}>← Back to EDC overview</button>
       </header>
+
+      {insight === "SDV summary" && (
+        <section className="crc-detail-section">
+          <div className="crc-section-head"><h2>Source data verification log</h2><span>{support?.summary.verified_crfs ?? 0}/{support?.summary.total_crfs ?? 0} CRFs verified · SDV rate {support?.summary.percent ?? 0}% · {support?.summary.pending_crfs ?? 0} pending</span></div>
+          <SourceNote support={support} loading={supportLoading} error={supportError} />
+          <div className="crc-table-wrap"><table className="crc-table">
+            <thead><tr><th>Site</th><th>Subject</th><th>Entered CRFs (Data Entry)</th><th>Verified CRFs (SDV)</th><th>Pending CRFs</th><th>SDV rate</th></tr></thead>
+            <tbody>{allSdvSubjects.map((row, index) => <tr key={`${row.site_code}/${row.subject_id}/${index}`}>
+              <td>{row.site_code}</td><td>{displaySubjectId(row.subject_id, trial)}</td>
+              <td>{row.total_crfs}</td><td>{row.verified_crfs}</td><td>{row.pending_crfs}</td>
+              <td><span className={`crc-status-chip ${row.percent >= 80 ? "ok" : row.percent >= 50 ? "pending" : "late"}`}>{row.percent}%</span></td>
+            </tr>)}</tbody>
+          </table></div>
+          <small className="crc-card-foot">Data Source Data Verification (SDV) compares source-verified CRFs against CRFs entered in EDC (Data Entry). SDV rate = verified CRFs ÷ entered CRFs across your assigned sites.</small>
+        </section>
+      )}
 
       {insight === "Enrollment" && (
         <section className="crc-detail-section">
