@@ -727,3 +727,5 @@
 .crc-nav-branch .tree-count{display:none}
 .crc-source-note{display:block;margin-top:10px;color:var(--appmuted);font-size:9px;line-height:1.5;letter-spacing:.02em}
 .crc-source-error{color:#b4462f}
+.crc-combined-bars{display:grid;gap:8px;margin:12px 0 0}
+.crc-combined-bars small{display:block;color:var(--appmuted);font-size:9px;margin-bottom:3px}
